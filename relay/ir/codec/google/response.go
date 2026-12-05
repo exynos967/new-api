@@ -2,11 +2,11 @@ package google
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -16,7 +16,7 @@ func (c *Codec) DecodeResponse(raw []byte, ctx *ir.ConversionContext) (*ir.Respo
 		return nil, errors.New("google: empty response body")
 	}
 	var gResp googleResponse
-	if err := json.Unmarshal(raw, &gResp); err != nil {
+	if err := common.Unmarshal(raw, &gResp); err != nil {
 		return nil, fmt.Errorf("google: decode response: %w", err)
 	}
 	if gResp.Error != nil {
@@ -133,7 +133,7 @@ func (c *Codec) EncodeResponse(resp *ir.Response, ctx *ir.ConversionContext) ([]
 		})
 	}
 
-	return json.Marshal(gResp)
+	return common.Marshal(gResp)
 }
 
 func encodeResponsePart(p ir.ContentPart, ctx *ir.ConversionContext) (googlePart, bool) {

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+
+	"github.com/QuantumNous/new-api/common"
 )
 
 const maxSchemaNormalizeDepth = 64
@@ -21,15 +23,13 @@ func NormalizeJSONSchemaTypes(raw json.RawMessage) json.RawMessage {
 		return raw
 	}
 	var root map[string]any
-	dec := json.NewDecoder(bytes.NewReader(trimmed))
-	dec.UseNumber()
-	if err := dec.Decode(&root); err != nil || root == nil {
+	if err := common.DecodeJsonUseNumber(bytes.NewReader(trimmed), &root); err != nil || root == nil {
 		return raw
 	}
 	if !normalizeSchemaNodeTypes(root, 0) {
 		return raw
 	}
-	out, err := json.Marshal(root)
+	out, err := common.Marshal(root)
 	if err != nil {
 		return raw
 	}

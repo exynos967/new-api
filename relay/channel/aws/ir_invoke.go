@@ -3,11 +3,11 @@ package aws
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/channel"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
@@ -32,7 +32,7 @@ func (a *Adaptor) IsBedrockClaudeModel(info *relaycommon.RelayInfo) bool {
 // anthropic_version and anthropic_beta header values, and strips model/stream fields.
 func (a *Adaptor) PrepareRawClaudePayload(c *gin.Context, info *relaycommon.RelayInfo, claudeJSON []byte) ([]byte, error) {
 	var payload map[string]any
-	if err := json.Unmarshal(claudeJSON, &payload); err != nil {
+	if err := common.Unmarshal(claudeJSON, &payload); err != nil {
 		return nil, errors.Wrap(err, "unmarshal bedrock claude payload failed")
 	}
 	if payload == nil {
@@ -88,7 +88,7 @@ func (a *Adaptor) PrepareRawClaudePayload(c *gin.Context, info *relaycommon.Rela
 	delete(payload, "model")
 	delete(payload, "stream")
 
-	return json.Marshal(payload)
+	return common.Marshal(payload)
 }
 
 func awsRequestParentContext(c *gin.Context) context.Context {

@@ -197,7 +197,7 @@ func hasChannelRateLimitInfo(info *channelRateLimitInfo) bool {
 }
 
 func extractOpenAIRateLimitInfo(channel *model.Channel, modelName string, headers http.Header) *channelRateLimitInfo {
-	if !isOfficialOpenAIChannel(channel) || headers == nil {
+	if channel == nil || headers == nil || (!isOfficialOpenAIChannel(channel) && channel.Type != constant.ChannelTypeAzure) {
 		return nil
 	}
 
@@ -218,12 +218,16 @@ func extractOpenAIRateLimitInfo(channel *model.Channel, modelName string, header
 	if !hasChannelRateLimitInfo(info) {
 		return nil
 	}
-	info.Tier = inferOpenAIRateLimitTier(modelName, info)
+	if channel.Type == constant.ChannelTypeAzure {
+		info.Provider = "azure"
+	} else {
+		info.Tier = inferOpenAIRateLimitTier(modelName, info)
+	}
 	return info
 }
 
 func extractAnthropicRateLimitInfo(channel *model.Channel, modelName string, headers http.Header) *channelRateLimitInfo {
-	if !isOfficialAnthropicChannel(channel) || headers == nil {
+	if channel == nil || (!isOfficialAnthropicChannel(channel) && channel.Type != constant.ChannelTypeAzure) || headers == nil {
 		return nil
 	}
 
@@ -253,6 +257,9 @@ func extractAnthropicRateLimitInfo(channel *model.Channel, modelName string, hea
 	if !hasChannelRateLimitInfo(info) {
 		return nil
 	}
+	if channel.Type == constant.ChannelTypeAzure {
+		info.Provider = "azure"
+	}
 	return info
 }
 
@@ -270,6 +277,23 @@ func normalizeChannelTestEndpoint(channel *model.Channel, modelName, endpointTyp
 	normalized := strings.TrimSpace(endpointType)
 	if normalized != "" {
 		return normalized
+	}
+	if channel != nil && channel.Type == constant.ChannelTypeAzure {
+		info := &relaycommon.RelayInfo{OriginModelName: modelName, ChannelMeta: &relaycommon.ChannelMeta{
+			ChannelType: channel.Type, UpstreamModelName: playgroundMappedModel(channel, modelName), ChannelOtherSettings: channel.GetOtherSettings(),
+		}}
+		info.ModelMappingTargetName = info.UpstreamModelName
+		modelName = relaycommon.AzureModelName(info, info.UpstreamModelName)
+		if strings.Contains(modelName, "embedding") {
+			return string(constant.EndpointTypeEmbeddings)
+		}
+		if strings.HasSuffix(modelName, ratio_setting.CompactModelSuffix) {
+			return string(constant.EndpointTypeOpenAIResponseCompact)
+		}
+		return string(common.GetEndpointTypesByChannelType(channel.Type, modelName)[0])
+	}
+	if channel != nil && channel.Type == constant.ChannelTypeGemini && constant.IsGeminiDecisionModel(playgroundMappedModel(channel, modelName)) {
+		return string(constant.EndpointTypeGeminiDecisions)
 	}
 	if channel != nil && (channel.Type == constant.ChannelTypeOpenRouter || channel.Type == constant.ChannelTypeVertexAi) {
 		endpoints := common.GetEndpointTypesByChannelType(channel.Type, modelName)
@@ -536,6 +560,8 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 			relayFormat = types.RelayFormatOpenAIResponses
 		case constant.EndpointTypeOpenAIDecisions:
 			relayFormat = types.RelayFormatOpenAIDecisions
+		case constant.EndpointTypeGeminiDecisions:
+			relayFormat = types.RelayFormatGeminiDecisions
 		case constant.EndpointTypeOpenAIResponseCompact:
 			relayFormat = types.RelayFormatOpenAIResponsesCompaction
 		case constant.EndpointTypeAnthropic:
@@ -618,7 +644,7 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 	}
 
 	var namedPassThroughBody []byte
-	if relaycommon.IsNamedDecisionsRequest(request) && relaycommon.NamedDecisionsPassThrough(info) {
+	if (relaycommon.IsNamedDecisionsRequest(request) && relaycommon.NamedDecisionsPassThrough(info)) || relaycommon.GeminiDecisionsPassThrough(info) {
 		namedPassThroughBody, err = common.Marshal(request)
 		if err != nil {
 			return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeJsonMarshalFailed)}
@@ -884,6 +910,12 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 			return testResult{context: c, localErr: err, newAPIError: types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())}
 		}
 	}
+	if channel.Type == constant.ChannelTypeAzure && !isMultipart {
+		jsonData, err = prepareAzureChannelTestRequest(info, jsonData)
+		if err != nil {
+			return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeConvertRequestFailed)}
+		}
+	}
 	// Check the final body: channel overrides must not enable streaming for
 	// synchronous test samples. Multipart samples never apply JSON overrides.
 	if !isMultipart && !common.ChannelTestEndpointSupportsStream(constant.EndpointType(endpointType)) &&
@@ -918,8 +950,10 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 		}
 	}
 	var httpResp *http.Response
+	var rateLimit *channelRateLimitInfo
 	if resp != nil {
 		httpResp = resp.(*http.Response)
+		rateLimit = extractChannelRateLimitInfo(channel, info.UpstreamModelName, httpResp.Header)
 		if httpResp.StatusCode != http.StatusOK {
 			err := service.RelayErrorHandler(c.Request.Context(), httpResp, true)
 			common.SysError(fmt.Sprintf(
@@ -936,12 +970,9 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 				context:     c,
 				localErr:    err,
 				newAPIError: types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusInternalServerError),
+				rateLimit:   rateLimit,
 			}
 		}
-	}
-	var rateLimit *channelRateLimitInfo
-	if httpResp != nil {
-		rateLimit = extractChannelRateLimitInfo(channel, info.UpstreamModelName, httpResp.Header)
 	}
 	responseCapture := captureTestUpstreamResponse(info, httpResp)
 	usageA, respErr := adaptor.DoResponse(c, httpResp, info)
@@ -953,6 +984,7 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 			context:     c,
 			localErr:    respErr,
 			newAPIError: respErr,
+			rateLimit:   rateLimit,
 		}
 	}
 	usage, usageErr := coerceTestUsage(usageA, isStream, info.GetEstimatePromptTokens())
@@ -961,6 +993,7 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 			context:     c,
 			localErr:    usageErr,
 			newAPIError: types.NewOpenAIError(usageErr, types.ErrorCodeBadResponseBody, http.StatusInternalServerError),
+			rateLimit:   rateLimit,
 		}
 	}
 	result := w.Result()
@@ -970,6 +1003,7 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 			context:     c,
 			localErr:    err,
 			newAPIError: types.NewOpenAIError(err, types.ErrorCodeReadResponseBodyFailed, http.StatusInternalServerError),
+			rateLimit:   rateLimit,
 		}
 	}
 	if bodyErr := validateTestResponseBody(respBody, isStream); bodyErr != nil {
@@ -977,6 +1011,7 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 			context:     c,
 			localErr:    bodyErr,
 			newAPIError: types.NewOpenAIError(bodyErr, types.ErrorCodeBadResponseBody, http.StatusInternalServerError),
+			rateLimit:   rateLimit,
 		}
 	}
 	info.SetEstimatePromptTokens(usage.PromptTokens)
@@ -1238,6 +1273,7 @@ func testTaskChannel(c *gin.Context, channel *model.Channel, testModel string, t
 			newAPIError: types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusInternalServerError),
 		}
 	}
+	rateLimit := extractChannelRateLimitInfo(channel, info.UpstreamModelName, resp.Header)
 	accepted := resp.StatusCode == http.StatusOK ||
 		((directEndpoint || channel.Type == constant.ChannelTypeOpenRouter) && resp.StatusCode == http.StatusAccepted) ||
 		(directEndpoint && resp.StatusCode == http.StatusCreated)
@@ -1257,14 +1293,16 @@ func testTaskChannel(c *gin.Context, channel *model.Channel, testModel string, t
 			context:     c,
 			localErr:    err,
 			newAPIError: types.NewOpenAIError(err, types.ErrorCodeBadResponse, http.StatusInternalServerError),
+			rateLimit:   rateLimit,
 		}
 	}
 
-	rateLimit := extractChannelRateLimitInfo(channel, info.UpstreamModelName, resp.Header)
 	responseCapture := captureTestUpstreamResponse(info, resp)
 	taskID, _, taskErr := adaptor.DoResponse(c, resp, info)
 	if taskErr != nil {
-		return taskErrorToTestResult(c, taskErr)
+		result := taskErrorToTestResult(c, taskErr)
+		result.rateLimit = rateLimit
+		return result
 	}
 
 	tok := time.Now()
@@ -1519,7 +1557,13 @@ func buildTestRequest(model string, endpointType string, channel *model.Channel,
 	// 根据端点类型构建不同的测试请求
 	if endpointType != "" {
 		switch constant.EndpointType(endpointType) {
-		case constant.EndpointTypeOpenAIDecisions:
+		case constant.EndpointTypeOpenAIDecisions, constant.EndpointTypeGeminiDecisions:
+			if constant.EndpointType(endpointType) == constant.EndpointTypeGeminiDecisions || (channel != nil && channel.Type == constant.ChannelTypeGemini) {
+				return &dto.GeminiDecisionsRequest{Model: model, Fields: map[string]json.RawMessage{
+					"input":     json.RawMessage(`"Have a nice day."`),
+					"questions": json.RawMessage(`{"greeting":{"type":"noul","instructions":"Is this a friendly greeting?"}}`),
+				}}
+			}
 			if channel != nil && channel.Type == constant.ChannelTypeOpenRouter {
 				return &dto.OpenRouterDecisionsRequest{Model: model, Fields: map[string]json.RawMessage{
 					"state":     json.RawMessage(`"Have a nice day."`),
@@ -1760,6 +1804,9 @@ func TestChannel(c *gin.Context) {
 		if result.newAPIError != nil {
 			resp["error_code"] = result.newAPIError.GetErrorCode()
 		}
+		if result.rateLimit != nil {
+			resp["rate_limit"] = result.rateLimit
+		}
 		statusCode := http.StatusOK
 		if isChannelDailySuccessLimitError(result.newAPIError) {
 			statusCode = result.newAPIError.StatusCode
@@ -1781,6 +1828,7 @@ func TestChannel(c *gin.Context) {
 			"message":    result.newAPIError.Error(),
 			"time":       consumedTime,
 			"error_code": result.newAPIError.GetErrorCode(),
+			"rate_limit": result.rateLimit,
 		})
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -105,7 +106,7 @@ func (*Codec) DecodeRequest(raw []byte, ctx *ir.ConversionContext) (*ir.Request,
 	}
 
 	var wire wireRequestDec
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	if err := common.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("anthropic: unmarshal request: %w", err)
 	}
 
@@ -176,7 +177,7 @@ func decodeSystem(raw json.RawMessage) ([]ir.ContentPart, error) {
 	}
 	if trimmed[0] == '"' {
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
+		if err := common.Unmarshal(trimmed, &s); err != nil {
 			return nil, err
 		}
 		if s == "" {
@@ -186,7 +187,7 @@ func decodeSystem(raw json.RawMessage) ([]ir.ContentPart, error) {
 	}
 	if trimmed[0] == '[' {
 		var blocks []wireContentBlock
-		if err := json.Unmarshal(trimmed, &blocks); err != nil {
+		if err := common.Unmarshal(trimmed, &blocks); err != nil {
 			return nil, err
 		}
 		parts := make([]ir.ContentPart, 0, len(blocks))
@@ -213,7 +214,7 @@ func decodeRequestMessage(m wireMessageDec, ctx *ir.ConversionContext) ([]ir.Mes
 
 	if trimmed[0] == '"' {
 		var text string
-		if err := json.Unmarshal(trimmed, &text); err != nil {
+		if err := common.Unmarshal(trimmed, &text); err != nil {
 			return nil, err
 		}
 		return []ir.Message{{
@@ -230,7 +231,7 @@ func decodeRequestMessage(m wireMessageDec, ctx *ir.ConversionContext) ([]ir.Mes
 	}
 
 	var blocks []wireContentBlock
-	if err := json.Unmarshal(trimmed, &blocks); err != nil {
+	if err := common.Unmarshal(trimmed, &blocks); err != nil {
 		return nil, err
 	}
 
@@ -425,14 +426,14 @@ func decodeToolResultContent(raw json.RawMessage, tr *ir.ToolResult, ctx *ir.Con
 	}
 	if trimmed[0] == '"' {
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err == nil {
+		if err := common.Unmarshal(trimmed, &s); err == nil {
 			tr.Content = s
 		}
 		return
 	}
 	if trimmed[0] == '[' {
 		var blocks []wireContentBlock
-		if err := json.Unmarshal(trimmed, &blocks); err != nil {
+		if err := common.Unmarshal(trimmed, &blocks); err != nil {
 			return
 		}
 		parts := make([]ir.ContentPart, 0, len(blocks))
@@ -448,7 +449,7 @@ func decodeToolResultContent(raw json.RawMessage, tr *ir.ToolResult, ctx *ir.Con
 
 func decodeToolDefinition(raw json.RawMessage) (ir.ToolDefinition, error) {
 	var t wireToolDefDec
-	if err := json.Unmarshal(raw, &t); err != nil {
+	if err := common.Unmarshal(raw, &t); err != nil {
 		return ir.ToolDefinition{}, err
 	}
 	cc := decodeCacheControl(t.CacheControl)
@@ -651,7 +652,7 @@ func (*Codec) EncodeRequest(req *ir.Request, ctx *ir.ConversionContext) ([]byte,
 		CacheControl:  encodeCacheControl(req.CacheControl),
 	}
 
-	encoded, err := json.Marshal(out)
+	encoded, err := common.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: marshal request: %w", err)
 	}
@@ -1156,12 +1157,12 @@ func ensureInputSchemaObject(raw json.RawMessage) json.RawMessage {
 		return json.RawMessage(`{"type":"object","properties":{}}`)
 	}
 	var schema map[string]any
-	if err := json.Unmarshal(trimmed, &schema); err != nil || schema == nil {
+	if err := common.Unmarshal(trimmed, &schema); err != nil || schema == nil {
 		return json.RawMessage(`{"type":"object","properties":{}}`)
 	}
 	ir.NormalizeJSONSchemaTypesInPlace(schema)
 	schema["type"] = "object"
-	b, err := json.Marshal(schema)
+	b, err := common.Marshal(schema)
 	if err != nil {
 		return json.RawMessage(`{"type":"object","properties":{}}`)
 	}

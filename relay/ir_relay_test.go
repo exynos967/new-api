@@ -1,7 +1,6 @@
 package relay
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -212,7 +211,7 @@ func TestIRCrossProtocolClaudeToGeminiDirectWithoutDoubleHop(t *testing.T) {
 	require.Contains(t, string(gotBody), `"Hello Gemini"`)
 
 	var claudeResp map[string]any
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &claudeResp))
+	require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &claudeResp))
 	require.Equal(t, "message", claudeResp["type"])
 	require.Contains(t, rec.Body.String(), "Final answer from Gemini")
 
@@ -223,15 +222,19 @@ func TestIRCrossProtocolClaudeToGeminiDirectWithoutDoubleHop(t *testing.T) {
 	require.Equal(t, 5, usage.CompletionTokenDetails.ReasoningTokens)
 }
 
-func TestIRCrossProtocolVertexGeminiPreservesPayGoAndServiceTierHeaders(t *testing.T) {
+func TestIRCrossProtocolVertexGeminiAppliesShimAndAuthHeader(t *testing.T) {
 	service.InitHttpClient()
 	setIRToggleForTest(t, true)
 
+	var gotAPIKey string
+	var gotPath string
 	var gotReqType string
 	var gotSharedType string
 	var gotTimeout string
 	var gotBody []byte
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAPIKey = r.URL.Query().Get("key")
+		gotPath = r.URL.Path
 		gotReqType = r.Header.Get("X-Vertex-AI-LLM-Request-Type")
 		gotSharedType = r.Header.Get("X-Vertex-AI-LLM-Shared-Request-Type")
 		gotTimeout = r.Header.Get("X-Server-Timeout")
@@ -280,6 +283,8 @@ func TestIRCrossProtocolVertexGeminiPreservesPayGoAndServiceTierHeaders(t *testi
 	handled, usage, apiErr := tryIRCrossProtocolRelay(c, info, adaptor, ir.FormatOpenAIResponses, &req)
 	require.True(t, handled)
 	require.Nil(t, apiErr)
+	require.Equal(t, "vertex-express-key", gotAPIKey)
+	require.Contains(t, gotPath, ":generateContent")
 	require.Equal(t, "shared", gotReqType)
 	require.Equal(t, "flex", gotSharedType)
 	require.Equal(t, "1800", gotTimeout)
@@ -334,7 +339,7 @@ func TestIRBedrockTargetResolutionAndPayloadPreparation(t *testing.T) {
 	prepared, err := adaptor.PrepareRawClaudePayload(c, info, []byte(`{"model":"claude-sonnet-4-5","stream":true,"max_tokens":256,"messages":[{"role":"user","content":"hi"}]}`))
 	require.NoError(t, err)
 	var m map[string]any
-	require.NoError(t, json.Unmarshal(prepared, &m))
+	require.NoError(t, common.Unmarshal(prepared, &m))
 	require.Equal(t, "bedrock-2023-05-31", m["anthropic_version"])
 	require.NotContains(t, m, "model")
 	require.NotContains(t, m, "stream")
@@ -352,7 +357,7 @@ func TestIRCrossProtocolGeminiAndClaudeToCodex(t *testing.T) {
 		gotPath = r.URL.Path
 		gotAccountID = r.Header.Get("chatgpt-account-id")
 		raw, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(raw, &gotBody)
+		_ = common.Unmarshal(raw, &gotBody)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{
 			"id": "resp_codex_1",

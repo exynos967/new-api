@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -124,7 +125,7 @@ func (*Codec) DecodeStreamEvent(sseEvent string, rawData []byte, ctx *ir.StreamC
 	}
 
 	var env wireStreamEnvelope
-	if err := json.Unmarshal(trimmed, &env); err != nil {
+	if err := common.Unmarshal(trimmed, &env); err != nil {
 		return nil, fmt.Errorf("anthropic: unmarshal stream event %q: %w", sseEvent, err)
 	}
 
@@ -433,11 +434,11 @@ func nonEmptyInitialToolInput(raw json.RawMessage) string {
 		return ""
 	}
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &obj); err != nil || len(obj) == 0 {
+	if err := common.Unmarshal(trimmed, &obj); err != nil || len(obj) == 0 {
 		return ""
 	}
 	var buf bytes.Buffer
-	if err := json.Compact(&buf, trimmed); err != nil {
+	if err := common.CompactJson(&buf, trimmed); err != nil {
 		return ""
 	}
 	return buf.String()
@@ -1041,13 +1042,11 @@ func encodePassthroughEvent(ev ir.StreamEvent, ctx *ir.StreamContext) ([]ir.SSEF
 
 func rewriteJSONIndex(raw json.RawMessage, idx int) []byte {
 	var obj map[string]any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if err := dec.Decode(&obj); err != nil || obj == nil {
+	if err := common.DecodeJsonUseNumber(bytes.NewReader(raw), &obj); err != nil || obj == nil {
 		return bytes.Clone(raw)
 	}
 	obj["index"] = idx
-	out, err := json.Marshal(obj)
+	out, err := common.Marshal(obj)
 	if err != nil {
 		return bytes.Clone(raw)
 	}
@@ -1216,7 +1215,7 @@ func finalizeAnthropicStream(ctx *ir.StreamContext) ([]ir.SSEFrame, error) {
 }
 
 func makeSSEFrame(event string, payload any) (ir.SSEFrame, error) {
-	b, err := json.Marshal(payload)
+	b, err := common.Marshal(payload)
 	if err != nil {
 		return ir.SSEFrame{}, fmt.Errorf("anthropic: marshal %s frame: %w", event, err)
 	}

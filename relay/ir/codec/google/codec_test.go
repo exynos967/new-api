@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -335,7 +336,7 @@ func TestEncodeRequestSchemaSanitization(t *testing.T) {
 	}
 
 	var wire map[string]any
-	if err := json.Unmarshal(out, &wire); err != nil {
+	if err := common.Unmarshal(out, &wire); err != nil {
 		t.Fatalf("unmarshal encoded request: %v", err)
 	}
 
@@ -461,7 +462,7 @@ func TestEncodeRequestGemini3ThoughtSignature(t *testing.T) {
 		t.Fatalf("EncodeRequest same-provider failed: %v", err)
 	}
 	var wireSame googleRequest
-	if err := json.Unmarshal(outSame, &wireSame); err != nil {
+	if err := common.Unmarshal(outSame, &wireSame); err != nil {
 		t.Fatalf("unmarshal wireSame: %v", err)
 	}
 	modelParts := wireSame.Contents[1].Parts
@@ -530,7 +531,7 @@ func TestEncodeRequestGemini3ThoughtSignature(t *testing.T) {
 		t.Fatalf("expected warning for dropped cross-provider reasoning, got %+v", ctxCross.Warnings)
 	}
 	var wireCross googleRequest
-	if err := json.Unmarshal(outCross, &wireCross); err != nil {
+	if err := common.Unmarshal(outCross, &wireCross); err != nil {
 		t.Fatalf("unmarshal wireCross: %v", err)
 	}
 	// First model turn (index 1): reasoning dropped, fc1 gets dummy sig, fc2 has no sig
@@ -556,7 +557,7 @@ func TestEncodeRequestGemini3ThoughtSignature(t *testing.T) {
 		t.Fatalf("EncodeRequest opt-out failed: %v", err)
 	}
 	var wireNoDummy googleRequest
-	if err := json.Unmarshal(outNoDummy, &wireNoDummy); err != nil {
+	if err := common.Unmarshal(outNoDummy, &wireNoDummy); err != nil {
 		t.Fatalf("unmarshal wireNoDummy: %v", err)
 	}
 	if wireNoDummy.Contents[1].Parts[0].ThoughtSignature != "" {
@@ -597,7 +598,7 @@ func TestEncodeRequestSystemMergeMediaAndConfig(t *testing.T) {
 	}
 
 	var wire googleRequest
-	if err := json.Unmarshal(out, &wire); err != nil {
+	if err := common.Unmarshal(out, &wire); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	if wire.SystemInstruction == nil || len(wire.SystemInstruction.Parts) != 2 {
@@ -734,7 +735,7 @@ func TestResponseDecodeEncodeAndUsageMetadata(t *testing.T) {
 		t.Fatalf("EncodeResponse failed: %v", err)
 	}
 	var wire googleResponse
-	if err := json.Unmarshal(encoded, &wire); err != nil {
+	if err := common.Unmarshal(encoded, &wire); err != nil {
 		t.Fatalf("unmarshal encoded response: %v", err)
 	}
 	if wire.ResponseID != "resp_gem_1" || wire.ModelVersion != "gemini-3-pro" {
@@ -777,7 +778,7 @@ func TestResponseDecodeEncodeAndUsageMetadata(t *testing.T) {
 		t.Fatalf("EncodeResponse anthropic->google failed: %v", err)
 	}
 	var wireAnth googleResponse
-	if err := json.Unmarshal(encodedAnth, &wireAnth); err != nil {
+	if err := common.Unmarshal(encodedAnth, &wireAnth); err != nil {
 		t.Fatalf("unmarshal wireAnth: %v", err)
 	}
 	if wireAnth.Candidates[0].FinishReason != "MAX_TOKENS" {
@@ -892,7 +893,7 @@ func TestStreamEncodeBufferedToolCallsAndFlush(t *testing.T) {
 		t.Fatalf("unexpected reasoning frame: %+v err=%v", frames, err)
 	}
 	var chunk googleResponse
-	if err := json.Unmarshal(frames[0].Data, &chunk); err != nil {
+	if err := common.Unmarshal(frames[0].Data, &chunk); err != nil {
 		t.Fatalf("unmarshal reasoning chunk: %v", err)
 	}
 	if !chunk.Candidates[0].Content.Parts[0].Thought || *chunk.Candidates[0].Content.Parts[0].Text != "hmm" {
@@ -938,7 +939,7 @@ func TestStreamEncodeBufferedToolCallsAndFlush(t *testing.T) {
 		t.Fatalf("expected 1 flushed functionCall frame, got %d err=%v", len(frames), err)
 	}
 	var fcChunk googleResponse
-	if err := json.Unmarshal(frames[0].Data, &fcChunk); err != nil {
+	if err := common.Unmarshal(frames[0].Data, &fcChunk); err != nil {
 		t.Fatalf("unmarshal fc chunk: %v", err)
 	}
 	fcPart := fcChunk.Candidates[0].Content.Parts[0]
@@ -971,8 +972,8 @@ func TestStreamEncodeBufferedToolCallsAndFlush(t *testing.T) {
 		t.Fatalf("expected 2 flushed tool call frames on EventFinish, got %d err=%v", len(finishFrames), err)
 	}
 	var par1, par2 googleResponse
-	_ = json.Unmarshal(finishFrames[0].Data, &par1)
-	_ = json.Unmarshal(finishFrames[1].Data, &par2)
+	_ = common.Unmarshal(finishFrames[0].Data, &par1)
+	_ = common.Unmarshal(finishFrames[1].Data, &par2)
 	if par1.Candidates[0].Content.Parts[0].FunctionCall.Name != "fn_a" ||
 		string(par1.Candidates[0].Content.Parts[0].FunctionCall.Args) != `{"a":1}` ||
 		par1.Candidates[0].Content.Parts[0].ThoughtSignature != "sig_same_google" {
@@ -1006,7 +1007,7 @@ func TestStreamEncodeBufferedToolCallsAndFlush(t *testing.T) {
 		t.Fatalf("unexpected SSE event or [DONE] in Gemini stream: %+v", tailFrames[0])
 	}
 	var finalChunk googleResponse
-	if err := json.Unmarshal(tailFrames[0].Data, &finalChunk); err != nil {
+	if err := common.Unmarshal(tailFrames[0].Data, &finalChunk); err != nil {
 		t.Fatalf("unmarshal finalChunk: %v", err)
 	}
 	if finalChunk.Candidates[0].FinishReason != "STOP" {
@@ -1057,8 +1058,8 @@ func TestStreamNextBlockFlushesBufferedToolCallAndPipelineTurnBridge(t *testing.
 		t.Fatalf("expected 2 frames (flushed fc + text), got %d err=%v", len(frames), err)
 	}
 	var fcResp, txtResp googleResponse
-	_ = json.Unmarshal(frames[0].Data, &fcResp)
-	_ = json.Unmarshal(frames[1].Data, &txtResp)
+	_ = common.Unmarshal(frames[0].Data, &fcResp)
+	_ = common.Unmarshal(frames[1].Data, &txtResp)
 	if fcResp.Candidates[0].Content.Parts[0].FunctionCall == nil ||
 		fcResp.Candidates[0].Content.Parts[0].FunctionCall.Name != "ping" ||
 		fcResp.Candidates[0].Content.Parts[0].ThoughtSignature != "sig_google_1" {
@@ -1119,7 +1120,7 @@ func TestStreamNextBlockFlushesBufferedToolCallAndPipelineTurnBridge(t *testing.
 		t.Fatalf("expected TurnBridge to inject sig_persisted_1, got %s", string(outTurn2))
 	}
 	var turn2Wire map[string]any
-	if err := json.Unmarshal(outTurn2, &turn2Wire); err != nil {
+	if err := common.Unmarshal(outTurn2, &turn2Wire); err != nil {
 		t.Fatalf("unmarshal turn2Wire: %v", err)
 	}
 	frPart := turn2Wire["contents"].([]any)[2].(map[string]any)["parts"].([]any)[0].(map[string]any)["functionResponse"].(map[string]any)

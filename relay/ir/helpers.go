@@ -3,6 +3,8 @@ package ir
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/QuantumNous/new-api/common"
 )
 
 // ConvertPayload converts a structured request object from sourceFormat into raw target JSON bytes
@@ -11,7 +13,7 @@ func ConvertPayload(sourceFormat, targetFormat Format, sourceReq any, targetShim
 	if sourceReq == nil {
 		return nil, fmt.Errorf("ir: request is nil")
 	}
-	raw, err := json.Marshal(sourceReq)
+	raw, err := common.Marshal(sourceReq)
 	if err != nil {
 		return nil, fmt.Errorf("ir: marshal source %s request: %w", sourceFormat, err)
 	}

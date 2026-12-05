@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -94,7 +95,7 @@ func (c *Codec) DecodeResponse(raw []byte, ctx *ir.ConversionContext) (*ir.Respo
 	}
 
 	var wire chatResponseWire
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	if err := common.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("openaichat: decode response: %w", err)
 	}
 	if wire.Error != nil && len(wire.Choices) == 0 {
@@ -294,7 +295,7 @@ func (c *Codec) EncodeResponse(resp *ir.Response, ctx *ir.ConversionContext) ([]
 		out.Usage = encodeUsage(resp.Usage)
 	}
 
-	return json.Marshal(out)
+	return common.Marshal(out)
 }
 
 func encodeToolCallWire(tc *ir.ToolCall) chatToolCall {

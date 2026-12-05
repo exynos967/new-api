@@ -1,12 +1,13 @@
 package ir
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/QuantumNous/new-api/common"
 )
 
 func TestTurnBridgeTenantIsolationAndNoUnscopedFallback(t *testing.T) {
@@ -136,7 +137,7 @@ func TestApplyJSONTransformsPreservesInt64AndEmptyDefaultAndVertexGeminiShim(t *
 	}
 
 	var parsed map[string]any
-	if err := json.Unmarshal(out, &parsed); err != nil {
+	if err := common.Unmarshal(out, &parsed); err != nil {
 		t.Fatalf("unmarshal result: %v", err)
 	}
 	contents := parsed["contents"].([]any)

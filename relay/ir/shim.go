@@ -2,7 +2,8 @@ package ir
 
 import (
 	"bytes"
-	"encoding/json"
+
+	"github.com/QuantumNous/new-api/common"
 )
 
 // JSONTransform mutates a raw JSON object map in-place to adapt provider dialect quirks
@@ -27,9 +28,7 @@ func ApplyJSONTransforms(raw []byte, transforms []JSONTransform, ctx *Conversion
 		return raw, nil
 	}
 	var obj map[string]any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if err := dec.Decode(&obj); err != nil {
+	if err := common.DecodeJsonUseNumber(bytes.NewReader(raw), &obj); err != nil {
 		return nil, err
 	}
 	if obj == nil {
@@ -43,7 +42,7 @@ func ApplyJSONTransforms(raw []byte, transforms []JSONTransform, ctx *Conversion
 			return nil, err
 		}
 	}
-	return json.Marshal(obj)
+	return common.Marshal(obj)
 }
 
 // StripFields removes top-level keys unsupported by a specific vendor dialect.

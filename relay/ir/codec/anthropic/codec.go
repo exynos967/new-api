@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -267,7 +268,7 @@ func canonicalizeJSONObject(raw json.RawMessage) string {
 		return "{}"
 	}
 	var buf bytes.Buffer
-	if err := json.Compact(&buf, trimmed); err != nil {
+	if err := common.CompactJson(&buf, trimmed); err != nil {
 		return "{}"
 	}
 	return buf.String()
@@ -280,11 +281,11 @@ func ensureJSONObject(raw string) json.RawMessage {
 		return json.RawMessage(`{}`)
 	}
 	b := []byte(trimmed)
-	if b[0] != '{' || !json.Valid(b) {
+	if b[0] != '{' || !common.ValidJson(b) {
 		return json.RawMessage(`{}`)
 	}
 	var buf bytes.Buffer
-	if err := json.Compact(&buf, b); err != nil {
+	if err := common.CompactJson(&buf, b); err != nil {
 		return json.RawMessage(`{}`)
 	}
 	return json.RawMessage(buf.Bytes())

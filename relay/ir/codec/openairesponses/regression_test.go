@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -26,7 +27,7 @@ func TestEventErrorKeepsTypeErrorAndTerminatesStream(t *testing.T) {
 		t.Fatalf("expected 1 SSE event:error frame, got %+v", frames)
 	}
 	var payload map[string]any
-	if err := json.Unmarshal(frames[0].Data, &payload); err != nil {
+	if err := common.Unmarshal(frames[0].Data, &payload); err != nil {
 		t.Fatalf("unmarshal error frame: %v", err)
 	}
 	if payload["type"] != "error" {
@@ -84,7 +85,7 @@ func TestParallelToolCallsSameIndexAndAnthropicMultiToolClose(t *testing.T) {
 			doneCount++
 		}
 		if f.Event == "response.completed" {
-			_ = json.Unmarshal(f.Data, &completed)
+			_ = common.Unmarshal(f.Data, &completed)
 		}
 	}
 	if doneCount != 2 {
@@ -215,7 +216,7 @@ func TestMultiItemDecodeOutputItemDoneAndZeroIntermediateUsageAndIncompleteStatu
 			} `json:"usage"`
 		} `json:"response"`
 	}
-	if err := json.Unmarshal(last.Data, &incompletePayload); err != nil {
+	if err := common.Unmarshal(last.Data, &incompletePayload); err != nil {
 		t.Fatalf("unmarshal response.incomplete: %v", err)
 	}
 	if incompletePayload.Response.Usage.TotalTokens != 46 {

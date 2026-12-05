@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -89,7 +90,7 @@ func TestDecodeEncodeRequestSimpleStringInputAndParams(t *testing.T) {
 		t.Fatalf("EncodeRequest error: %v", err)
 	}
 	var out map[string]any
-	if err := json.Unmarshal(encoded, &out); err != nil {
+	if err := common.Unmarshal(encoded, &out); err != nil {
 		t.Fatalf("unmarshal encoded request: %v", err)
 	}
 	if out["instructions"] != "You are a concise assistant." {
@@ -262,7 +263,7 @@ func TestDecodeEncodeRequestComplexItemsToolsAndMultimodal(t *testing.T) {
 		Tools      []map[string]any `json:"tools"`
 		ToolChoice map[string]any   `json:"tool_choice"`
 	}
-	if err := json.Unmarshal(encoded, &out); err != nil {
+	if err := common.Unmarshal(encoded, &out); err != nil {
 		t.Fatalf("unmarshal encoded request: %v", err)
 	}
 
@@ -379,7 +380,7 @@ func TestEncodeRequestCrossProviderReasoningDropAndToolCallIDSynthesis(t *testin
 	var parsed struct {
 		Input []map[string]any `json:"input"`
 	}
-	if err := json.Unmarshal(encoded, &parsed); err != nil {
+	if err := common.Unmarshal(encoded, &parsed); err != nil {
 		t.Fatalf("unmarshal encoded request: %v", err)
 	}
 	// Expected: user msg, assistant msg, fc_toolu_01ABC, fc_real_from_bridge, output1, output2
@@ -554,7 +555,7 @@ func TestDecodeAndEncodeResponse(t *testing.T) {
 		Output            []map[string]any                `json:"output"`
 		Usage             *responsesUsageWire             `json:"usage"`
 	}
-	if err := json.Unmarshal(encBytes, &out); err != nil {
+	if err := common.Unmarshal(encBytes, &out); err != nil {
 		t.Fatalf("unmarshal encoded response: %v", err)
 	}
 	if !strings.HasPrefix(out.ID, "resp_") || out.Object != "response" || out.Status != "incomplete" || out.IncompleteDetails == nil || out.IncompleteDetails.Reason != "max_output_tokens" {
@@ -703,19 +704,19 @@ func TestEncodeStreamEventFullLifecycleAndMonotonicSeq(t *testing.T) {
 		"response.reasoning_summary_text.delta",
 		"response.reasoning_summary_text.done",
 		"response.reasoning_summary_part.done",
-		"response.output_item.done",             // reasoning done
-		"response.output_item.added",            // message
-		"response.content_part.added",           // output_text
+		"response.output_item.done",   // reasoning done
+		"response.output_item.added",  // message
+		"response.content_part.added", // output_text
 		"response.output_text.delta",
 		"response.output_text.delta",
 		"response.output_text.done",
 		"response.content_part.done",
-		"response.output_item.done",             // message done
-		"response.output_item.added",            // function_call
+		"response.output_item.done",  // message done
+		"response.output_item.added", // function_call
 		"response.function_call_arguments.delta",
 		"response.function_call_arguments.delta",
 		"response.function_call_arguments.done",
-		"response.output_item.done",             // function_call done
+		"response.output_item.done", // function_call done
 		"response.completed",
 	}
 
@@ -732,7 +733,7 @@ func TestEncodeStreamEventFullLifecycleAndMonotonicSeq(t *testing.T) {
 			t.Fatalf("frame[%d] event mismatch: got %q want %q", i, f.Event, expectedOrder[i])
 		}
 		var payload map[string]any
-		if err := json.Unmarshal(f.Data, &payload); err != nil {
+		if err := common.Unmarshal(f.Data, &payload); err != nil {
 			t.Fatalf("frame[%d] invalid JSON: %v", i, err)
 		}
 		if payload["type"] != f.Event {
@@ -764,7 +765,7 @@ func TestEncodeStreamEventFullLifecycleAndMonotonicSeq(t *testing.T) {
 			} `json:"usage"`
 		} `json:"response"`
 	}
-	if err := json.Unmarshal(frames[len(frames)-1].Data, &completed); err != nil {
+	if err := common.Unmarshal(frames[len(frames)-1].Data, &completed); err != nil {
 		t.Fatalf("unmarshal response.completed: %v", err)
 	}
 	if !strings.HasPrefix(completed.Response.ID, "resp_") || completed.Response.Status != "completed" {
@@ -819,7 +820,7 @@ func TestEncodeStreamIncompleteOnFinishLengthAndDeferredChatUsage(t *testing.T) 
 			Usage             *responsesUsageWire             `json:"usage"`
 		} `json:"response"`
 	}
-	if err := json.Unmarshal(last.Data, &payload); err != nil {
+	if err := common.Unmarshal(last.Data, &payload); err != nil {
 		t.Fatalf("unmarshal response.incomplete: %v", err)
 	}
 	if payload.Response.Status != "incomplete" || payload.Response.IncompleteDetails == nil || payload.Response.IncompleteDetails.Reason != "max_output_tokens" {
@@ -925,7 +926,7 @@ func TestCustomToolCallStreamingAndEncryptedOnlyReasoning(t *testing.T) {
 	var sawCustomDelta, sawCustomDone, sawEncrypted bool
 	for i, f := range frames {
 		var p map[string]any
-		if err := json.Unmarshal(f.Data, &p); err != nil {
+		if err := common.Unmarshal(f.Data, &p); err != nil {
 			t.Fatalf("frame[%d] invalid JSON: %v", i, err)
 		}
 		if int(p["sequence_number"].(float64)) != i {
@@ -966,7 +967,7 @@ func TestFlushStreamOnAbruptEOFAndToolChoiceVariants(t *testing.T) {
 	}
 	for i, f := range all {
 		var p map[string]any
-		if err := json.Unmarshal(f.Data, &p); err != nil {
+		if err := common.Unmarshal(f.Data, &p); err != nil {
 			t.Fatalf("invalid json: %v", err)
 		}
 		if int(p["sequence_number"].(float64)) != i {
@@ -986,10 +987,9 @@ func TestFlushStreamOnAbruptEOFAndToolChoiceVariants(t *testing.T) {
 			t.Fatalf("mode %q encode failed: %v", mode, err)
 		}
 		var m map[string]any
-		_ = json.Unmarshal(enc, &m)
+		_ = common.Unmarshal(enc, &m)
 		if m["tool_choice"] != mode {
 			t.Fatalf("mode %q round-trip mismatch: got %v", mode, m["tool_choice"])
 		}
 	}
 }
-

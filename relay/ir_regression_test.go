@@ -226,7 +226,7 @@ func TestIRCodexNonStreamForcesUpstreamSSEAndAggregatesJSON(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAccept = r.Header.Get("Accept")
 		raw, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(raw, &gotBody)
+		_ = common.Unmarshal(raw, &gotBody)
 
 		// Real ChatGPT Codex upstream requires stream:true and always responds with SSE.
 		if streamVal, ok := gotBody["stream"].(bool); !ok || !streamVal {
@@ -293,7 +293,7 @@ func TestIRCodexNonStreamForcesUpstreamSSEAndAggregatesJSON(t *testing.T) {
 	// Client received clean non-streaming Anthropic JSON!
 	require.Contains(t, rec.Header().Get("Content-Type"), "application/json")
 	var claudeResp map[string]any
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &claudeResp))
+	require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &claudeResp))
 	require.Equal(t, "message", claudeResp["type"])
 	require.Contains(t, rec.Body.String(), "Codex aggregated answer!")
 	require.NotNil(t, usage)
@@ -335,7 +335,7 @@ func TestIRModelSuffixAdaptationAndResponsesSystemPrompt(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "claude-3-7-sonnet-20250219", infoClaude.UpstreamModelName)
 	var mClaude map[string]any
-	require.NoError(t, json.Unmarshal(outClaude, &mClaude))
+	require.NoError(t, common.Unmarshal(outClaude, &mClaude))
 	require.Equal(t, "claude-3-7-sonnet-20250219", mClaude["model"])
 	require.NotNil(t, mClaude["thinking"])
 
@@ -369,7 +369,7 @@ func TestIRModelSuffixAdaptationAndResponsesSystemPrompt(t *testing.T) {
 	}
 	mergeChannelSystemPromptIntoResponses(respReq, infoSys)
 	var mergedInstr string
-	require.NoError(t, json.Unmarshal(respReq.Instructions, &mergedInstr))
+	require.NoError(t, common.Unmarshal(respReq.Instructions, &mergedInstr))
 	require.Equal(t, "Channel policy\nUser rules", mergedInstr)
 }
 
@@ -551,7 +551,7 @@ func TestIRResponsesPolicyRoutingAndSuffixAdaptation(t *testing.T) {
 		})
 	}
 
-	// 2. Non-ChannelTypeOpenAI Responses target strips OpenAI reasoning effort suffix (e.g. gpt-5-high -> gpt-5 + effort=high).
+	// 2. Azure deployment IDs retain literal effort-looking suffixes.
 	infoResp := &relaycommon.RelayInfo{
 		OriginModelName: "gpt-5-high",
 		ChannelMeta: &relaycommon.ChannelMeta{
@@ -565,12 +565,33 @@ func TestIRResponsesPolicyRoutingAndSuffixAdaptation(t *testing.T) {
 		irTargetSpec{Format: ir.FormatOpenAIResponses},
 	)
 	require.NoError(t, err)
-	require.Equal(t, "gpt-5", infoResp.UpstreamModelName)
-	require.Equal(t, "high", infoResp.ReasoningEffort)
+	require.Equal(t, "gpt-5-high", infoResp.UpstreamModelName)
+	require.Empty(t, infoResp.ReasoningEffort)
 	var mResp map[string]any
-	require.NoError(t, json.Unmarshal(outResp, &mResp))
-	require.Equal(t, "gpt-5", mResp["model"])
-	require.Equal(t, "high", mResp["reasoning"].(map[string]any)["effort"])
+	require.NoError(t, common.Unmarshal(outResp, &mResp))
+	require.Equal(t, "gpt-5-high", mResp["model"])
+	require.NotContains(t, mResp, "reasoning")
+
+	// 3. Non-Azure OpenAI-compatible Responses targets still strip reasoning effort suffixes.
+	infoOpenRouter := &relaycommon.RelayInfo{
+		OriginModelName: "gpt-5-high",
+		ChannelMeta: &relaycommon.ChannelMeta{
+			ChannelType:       constant.ChannelTypeOpenRouter,
+			UpstreamModelName: "gpt-5-high",
+		},
+	}
+	outOR, err := applyIRModelSuffixAdaptation(
+		[]byte(`{"model":"gpt-5-high","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}]}`),
+		infoOpenRouter,
+		irTargetSpec{Format: ir.FormatOpenAIResponses},
+	)
+	require.NoError(t, err)
+	require.Equal(t, "gpt-5", infoOpenRouter.UpstreamModelName)
+	require.Equal(t, "high", infoOpenRouter.ReasoningEffort)
+	var mOR map[string]any
+	require.NoError(t, common.Unmarshal(outOR, &mOR))
+	require.Equal(t, "gpt-5", mOR["model"])
+	require.Equal(t, "high", mOR["reasoning"].(map[string]any)["effort"])
 }
 
 func TestGeminiHelperNonOpenAIChannelFallbackUsesResponsesPolicy(t *testing.T) {
@@ -592,7 +613,7 @@ func TestGeminiHelperNonOpenAIChannelFallbackUsesResponsesPolicy(t *testing.T) {
 	probeServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		raw, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(raw, &gotBody)
+		_ = common.Unmarshal(raw, &gotBody)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"probe stop"}}`)

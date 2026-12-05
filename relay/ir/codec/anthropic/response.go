@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -40,7 +41,7 @@ func (*Codec) DecodeResponse(raw []byte, ctx *ir.ConversionContext) (*ir.Respons
 	}
 
 	var wire wireResponseDec
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	if err := common.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("anthropic: unmarshal response: %w", err)
 	}
 
@@ -49,7 +50,7 @@ func (*Codec) DecodeResponse(raw []byte, ctx *ir.ConversionContext) (*ir.Respons
 
 	for idx, rawBlk := range wire.Content {
 		var blk wireContentBlock
-		if err := json.Unmarshal(rawBlk, &blk); err != nil {
+		if err := common.Unmarshal(rawBlk, &blk); err != nil {
 			return nil, fmt.Errorf("anthropic: unmarshal response content[%d]: %w", idx, err)
 		}
 
@@ -328,7 +329,7 @@ func (*Codec) EncodeResponse(resp *ir.Response, ctx *ir.ConversionContext) ([]by
 		Usage:        encodeUsage(resp.Usage),
 	}
 
-	encoded, err := json.Marshal(out)
+	encoded, err := common.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: marshal response: %w", err)
 	}

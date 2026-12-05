@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -77,19 +78,19 @@ type responsesResponseWire struct {
 }
 
 type responsesOutputItemWire struct {
-	Type             string                     `json:"type"`
-	ID               string                     `json:"id,omitempty"`
-	Status           string                     `json:"status,omitempty"`
-	Role             string                     `json:"role,omitempty"`
-	Content          json.RawMessage            `json:"content,omitempty"`
-	Summary          []responsesReasoningPart   `json:"summary,omitempty"`
-	EncryptedContent string                     `json:"encrypted_content,omitempty"`
-	CallID           string                     `json:"call_id,omitempty"`
-	Name             string                     `json:"name,omitempty"`
-	Arguments        string                     `json:"arguments,omitempty"`
-	Input            string                     `json:"input,omitempty"`
-	Quality          string                     `json:"quality,omitempty"`
-	Size             string                     `json:"size,omitempty"`
+	Type             string                   `json:"type"`
+	ID               string                   `json:"id,omitempty"`
+	Status           string                   `json:"status,omitempty"`
+	Role             string                   `json:"role,omitempty"`
+	Content          json.RawMessage          `json:"content,omitempty"`
+	Summary          []responsesReasoningPart `json:"summary,omitempty"`
+	EncryptedContent string                   `json:"encrypted_content,omitempty"`
+	CallID           string                   `json:"call_id,omitempty"`
+	Name             string                   `json:"name,omitempty"`
+	Arguments        string                   `json:"arguments,omitempty"`
+	Input            string                   `json:"input,omitempty"`
+	Quality          string                   `json:"quality,omitempty"`
+	Size             string                   `json:"size,omitempty"`
 }
 
 // DecodeResponse parses a non-streaming OpenAI Responses API JSON body into the provider-neutral IR.
@@ -98,7 +99,7 @@ func (c *Codec) DecodeResponse(raw []byte, ctx *ir.ConversionContext) (*ir.Respo
 		return nil, fmt.Errorf("openairesponses: empty response body")
 	}
 	var wire responsesResponseWire
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	if err := common.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("openairesponses: decode response: %w", err)
 	}
 
@@ -145,7 +146,7 @@ func (c *Codec) DecodeResponse(raw []byte, ctx *ir.ConversionContext) (*ir.Respo
 			continue
 		}
 		var item responsesOutputItemWire
-		if err := json.Unmarshal(trimmed, &item); err != nil {
+		if err := common.Unmarshal(trimmed, &item); err != nil {
 			return nil, fmt.Errorf("openairesponses: decode response.output[%d]: %w", idx, err)
 		}
 
@@ -295,7 +296,7 @@ func decodeResponseError(raw json.RawMessage) *ir.ResponseError {
 		Message string `json:"message"`
 		Param   string `json:"param"`
 	}
-	if err := json.Unmarshal(trimmed, &obj); err != nil {
+	if err := common.Unmarshal(trimmed, &obj); err != nil {
 		return &ir.ResponseError{Message: string(trimmed)}
 	}
 	re := &ir.ResponseError{
@@ -314,7 +315,7 @@ func extractImageGenParams(raw json.RawMessage) (quality, size string) {
 		Quality string `json:"quality"`
 		Size    string `json:"size"`
 	}
-	if err := json.Unmarshal(raw, &obj); err == nil {
+	if err := common.Unmarshal(raw, &obj); err == nil {
 		return obj.Quality, obj.Size
 	}
 	return "", ""
@@ -615,7 +616,7 @@ func (c *Codec) EncodeResponse(resp *ir.Response, ctx *ir.ConversionContext) ([]
 		out["usage"] = u
 	}
 
-	return json.Marshal(out)
+	return common.Marshal(out)
 }
 
 func formatResponsesImageMarkdown(img *ir.ImageSource) string {

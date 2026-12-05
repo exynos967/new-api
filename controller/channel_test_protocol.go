@@ -26,6 +26,17 @@ import (
 // protocol at the original channel's base URL, key, mapping and overrides.
 // The returned copy is only used by this test; the saved channel is never changed.
 func channelForExplicitEndpointTest(source *model.Channel, endpoint constant.EndpointType, modelName string) (*model.Channel, bool, error) {
+	if source.Type == constant.ChannelTypeAzure {
+		// Azure protocols all require the resource URL and api-key/x-api-key;
+		// changing the channel type would silently switch to Bearer authentication.
+		switch endpoint {
+		case constant.EndpointTypeOpenAI, constant.EndpointTypeAnthropic,
+			constant.EndpointTypeOpenAIResponse, constant.EndpointTypeOpenAIResponseCompact,
+			constant.EndpointTypeEmbeddings, constant.EndpointTypeImageGeneration,
+			constant.EndpointTypeAudioSpeech, constant.EndpointTypeAudioTranscription:
+			return source, false, nil
+		}
+	}
 	protocolType := constant.ChannelTypeOpenAI
 	native := false
 	switch endpoint {
@@ -33,7 +44,10 @@ func channelForExplicitEndpointTest(source *model.Channel, endpoint constant.End
 		protocolType = constant.ChannelTypeTypeSafe
 		native = constant.SupportsNamedDecisions(source.Type)
 	case constant.EndpointTypeOpenAIDecisions:
-		native = source.Type == constant.ChannelTypeOpenAI || constant.SupportsNamedDecisions(source.Type)
+		native = source.Type == constant.ChannelTypeOpenAI || source.Type == constant.ChannelTypeGemini || constant.SupportsNamedDecisions(source.Type)
+	case constant.EndpointTypeGeminiDecisions:
+		protocolType = constant.ChannelTypeGemini
+		native = source.Type == constant.ChannelTypeGemini
 	case constant.EndpointTypeOpenAIResponseCompact:
 		native = source.Type == constant.ChannelTypeOpenAI || source.Type == constant.ChannelTypeCodex
 	case constant.EndpointTypeCohereChat, constant.EndpointTypeCohereRerank, constant.EndpointTypeCohereEmbeddings:

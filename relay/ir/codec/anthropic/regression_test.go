@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -49,7 +50,7 @@ func TestMergedMessagesHoistToolResultAndThinkingFirst(t *testing.T) {
 			Content []map[string]any `json:"content"`
 		} `json:"messages"`
 	}
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	if err := common.Unmarshal(raw, &wire); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	if len(wire.Messages) != 2 {
@@ -86,7 +87,7 @@ func TestAdaptiveAndOpus47AndBareReasoningEffort(t *testing.T) {
 		t.Fatalf("EncodeRequest adaptive error: %v", err)
 	}
 	var mAdaptive map[string]any
-	_ = json.Unmarshal(rawAdaptive, &mAdaptive)
+	_ = common.Unmarshal(rawAdaptive, &mAdaptive)
 	if mAdaptive["temperature"] != 1.0 {
 		t.Fatalf("expected temperature adjusted to 1.0 in adaptive thinking mode, got: %s", string(rawAdaptive))
 	}
@@ -108,7 +109,7 @@ func TestAdaptiveAndOpus47AndBareReasoningEffort(t *testing.T) {
 		t.Fatalf("EncodeRequest opus-4-7 error: %v", err)
 	}
 	var mOpus47 map[string]any
-	_ = json.Unmarshal(rawOpus47, &mOpus47)
+	_ = common.Unmarshal(rawOpus47, &mOpus47)
 	thinking47, _ := mOpus47["thinking"].(map[string]any)
 	if thinking47 == nil || thinking47["type"] != "adaptive" {
 		t.Fatalf("expected Opus 4.7 to encode adaptive thinking, got: %s", string(rawOpus47))
@@ -129,7 +130,7 @@ func TestAdaptiveAndOpus47AndBareReasoningEffort(t *testing.T) {
 		t.Fatalf("EncodeRequest bare effort error: %v", err)
 	}
 	var mBare map[string]any
-	_ = json.Unmarshal(rawBare, &mBare)
+	_ = common.Unmarshal(rawBare, &mBare)
 	thinkingBare, _ := mBare["thinking"].(map[string]any)
 	if thinkingBare == nil || thinkingBare["type"] != "enabled" {
 		t.Fatalf("expected bare reasoning_effort on Sonnet 4.5 to derive enabled thinking, got: %s", string(rawBare))
@@ -166,7 +167,7 @@ func TestMessageStartCarriesInitialUsageWithZeroOutputTokens(t *testing.T) {
 			} `json:"usage"`
 		} `json:"message"`
 	}
-	if err := json.Unmarshal(frames[0].Data, &msgStart); err != nil {
+	if err := common.Unmarshal(frames[0].Data, &msgStart); err != nil {
 		t.Fatalf("unmarshal message_start: %v", err)
 	}
 	u := msgStart.Message.Usage
@@ -214,7 +215,7 @@ func TestNoCacheControlOnThinkingToolChoiceGuardsAndLowercaseSchemaTypes(t *test
 		t.Fatalf("EncodeRequest error: %v", err)
 	}
 	var wire map[string]any
-	_ = json.Unmarshal(raw, &wire)
+	_ = common.Unmarshal(raw, &wire)
 
 	// Thinking block must NOT have cache_control.
 	firstMsg := wire["messages"].([]any)[0].(map[string]any)
@@ -285,7 +286,7 @@ func TestInterleavedParallelToolsAndBridgePersistenceOnStreamEnd(t *testing.T) {
 	jsonByBlock := map[int]*strings.Builder{}
 	for _, f := range frames {
 		var m map[string]any
-		if json.Unmarshal(f.Data, &m) != nil {
+		if common.Unmarshal(f.Data, &m) != nil {
 			continue
 		}
 		switch f.Event {

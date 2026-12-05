@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -131,7 +132,7 @@ func TestRequestRoundTripFull(t *testing.T) {
 	}
 
 	var out map[string]any
-	if err := json.Unmarshal(encoded, &out); err != nil {
+	if err := common.Unmarshal(encoded, &out); err != nil {
 		t.Fatalf("unmarshal encoded request: %v", err)
 	}
 
@@ -172,7 +173,7 @@ func TestRequestRoundTripFull(t *testing.T) {
 		t.Fatalf("EncodeRequest(disable_stream_options) error: %v", err)
 	}
 	var outDisabled map[string]any
-	_ = json.Unmarshal(encodedDisabled, &outDisabled)
+	_ = common.Unmarshal(encodedDisabled, &outDisabled)
 	if _, exists := outDisabled["stream_options"]; exists {
 		t.Fatalf("expected stream_options omitted when disable_stream_options=true")
 	}
@@ -203,7 +204,7 @@ func TestRequestReasoningObjectAndStreamIncludeUsageFalse(t *testing.T) {
 		t.Fatalf("EncodeRequest error: %v", err)
 	}
 	var out map[string]any
-	_ = json.Unmarshal(encoded, &out)
+	_ = common.Unmarshal(encoded, &out)
 	if out["reasoning_effort"] != "medium" {
 		t.Fatalf("expected reasoning_effort=medium, got %#v", out["reasoning_effort"])
 	}
@@ -385,7 +386,7 @@ func TestRequestEncodeVisionToolResultsEmitsSyntheticUserMessage(t *testing.T) {
 			Content    json.RawMessage `json:"content"`
 		} `json:"messages"`
 	}
-	if err := json.Unmarshal(encoded, &out); err != nil {
+	if err := common.Unmarshal(encoded, &out); err != nil {
 		t.Fatalf("unmarshal encoded: %v", err)
 	}
 
@@ -462,7 +463,7 @@ func TestRequestEncodeWarnings(t *testing.T) {
 	}
 
 	var out map[string]any
-	_ = json.Unmarshal(encoded, &out)
+	_ = common.Unmarshal(encoded, &out)
 	if out["reasoning_effort"] != "medium" {
 		t.Fatalf("expected budget_tokens=6000 mapped to reasoning_effort=medium, got %#v", out["reasoning_effort"])
 	}
@@ -612,7 +613,7 @@ func TestResponseRoundTripAndUsageSemantics(t *testing.T) {
 		Object string         `json:"object"`
 		Usage  *chatUsageWire `json:"usage"`
 	}
-	if err := json.Unmarshal(anthEncoded, &anthWire); err != nil {
+	if err := common.Unmarshal(anthEncoded, &anthWire); err != nil {
 		t.Fatalf("unmarshal anthropic encoded: %v", err)
 	}
 	if !strings.HasPrefix(anthWire.ID, "chatcmpl-") || anthWire.Object != "chat.completion" {
@@ -689,7 +690,7 @@ func TestStreamRoundTripPipelineWithReasoningAndParallelTools(t *testing.T) {
 
 	for _, f := range frames[:len(frames)-1] {
 		var ch chatStreamChunkWire
-		if err := json.Unmarshal(f.Data, &ch); err != nil {
+		if err := common.Unmarshal(f.Data, &ch); err != nil {
 			t.Fatalf("unmarshal emitted chunk %q: %v", string(f.Data), err)
 		}
 		if ch.ID != "chatcmpl-stream-1" || ch.Model != "gpt-4o" || ch.Object != "chat.completion.chunk" || int64(ch.Created) != 1700000200 {
@@ -911,7 +912,7 @@ func TestRequestCacheControlStopArrayAndDisableParallel(t *testing.T) {
 		t.Fatalf("EncodeRequest error: %v", err)
 	}
 	var out map[string]any
-	if err := json.Unmarshal(encoded, &out); err != nil {
+	if err := common.Unmarshal(encoded, &out); err != nil {
 		t.Fatalf("unmarshal error: %v", err)
 	}
 	if out["tool_choice"] != "required" {

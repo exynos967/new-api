@@ -353,6 +353,7 @@ func TokenAuth() func(c *gin.Context) {
 		}
 		// gemini api 从query中获取key
 		if strings.HasPrefix(c.Request.URL.Path, "/v1beta/models") ||
+			c.Request.URL.Path == "/v1beta/decisions" ||
 			strings.HasPrefix(c.Request.URL.Path, "/v1beta/openai/models") ||
 			strings.HasPrefix(c.Request.URL.Path, "/v1/models/") {
 			skKey := c.Query("key")
@@ -457,6 +458,7 @@ func TokenAuth() func(c *gin.Context) {
 		if err != nil {
 			return
 		}
+		common.SetContextKey(c, constant.ContextKeyTokenBypassRateLimit, token.ShouldBypassRateLimit(userCache.Role))
 		c.Next()
 	}
 }

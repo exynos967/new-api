@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -97,7 +98,7 @@ func (c *Codec) DecodeStreamEvent(_ string, rawData []byte, ctx *ir.StreamContex
 	}
 
 	var chunk chatStreamChunkWire
-	if err := json.Unmarshal(trimmed, &chunk); err != nil {
+	if err := common.Unmarshal(trimmed, &chunk); err != nil {
 		return nil, fmt.Errorf("openaichat: decode stream chunk: %w", err)
 	}
 
@@ -729,7 +730,7 @@ func (c *Codec) EncodeStreamEvent(ev ir.StreamEvent, ctx *ir.StreamContext) ([]i
 				"code":    ev.ErrorCode,
 			},
 		}
-		data, err := json.Marshal(payload)
+		data, err := common.Marshal(payload)
 		if err != nil {
 			return nil, err
 		}
@@ -889,7 +890,7 @@ func startStreamIfNeeded(ctx *ir.StreamContext) string {
 }
 
 func marshalChunkFrame(chunk outStreamChunk) ([]ir.SSEFrame, error) {
-	data, err := json.Marshal(chunk)
+	data, err := common.Marshal(chunk)
 	if err != nil {
 		return nil, fmt.Errorf("openaichat: encode stream chunk: %w", err)
 	}

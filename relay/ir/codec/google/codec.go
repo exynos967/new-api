@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -41,7 +42,7 @@ func (c *googleContent) UnmarshalJSON(data []byte) error {
 	}
 	if trimmed[0] == '"' {
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
+		if err := common.Unmarshal(trimmed, &s); err != nil {
 			return err
 		}
 		if s != "" {
@@ -51,7 +52,7 @@ func (c *googleContent) UnmarshalJSON(data []byte) error {
 	}
 	type alias googleContent
 	var aux alias
-	if err := json.Unmarshal(trimmed, &aux); err != nil {
+	if err := common.Unmarshal(trimmed, &aux); err != nil {
 		return err
 	}
 	*c = googleContent(aux)
@@ -69,7 +70,7 @@ func (d *googleInlineData) UnmarshalJSON(data []byte) error {
 		alias
 		MimeTypeSnake string `json:"mime_type,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*d = googleInlineData(aux.alias)
@@ -91,7 +92,7 @@ func (d *googleFileData) UnmarshalJSON(data []byte) error {
 		MimeTypeSnake string `json:"mime_type,omitempty"`
 		FileURISnake  string `json:"file_uri,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*d = googleFileData(aux.alias)
@@ -151,7 +152,7 @@ func (p *googlePart) UnmarshalJSON(data []byte) error {
 		ExecutableCodeSnake      *googleExecutableCode      `json:"executable_code,omitempty"`
 		CodeExecutionResultSnake *googleCodeExecutionResult `json:"code_execution_result,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*p = googlePart(aux.alias)
@@ -190,7 +191,7 @@ func (m *googleModalityTokenCount) UnmarshalJSON(data []byte) error {
 		alias
 		TokenCountSnake *int `json:"token_count,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*m = googleModalityTokenCount(aux.alias)
@@ -226,7 +227,7 @@ func (u *googleUsageMetadata) UnmarshalJSON(data []byte) error {
 		ToolUsePromptTokensDetailsSnake []googleModalityTokenCount `json:"tool_use_prompt_tokens_details,omitempty"`
 		CandidatesTokensDetailsSnake    []googleModalityTokenCount `json:"candidates_tokens_details,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*u = googleUsageMetadata(aux.alias)
@@ -272,7 +273,7 @@ func (c *googleCandidate) UnmarshalJSON(data []byte) error {
 		alias
 		FinishReasonSnake string `json:"finish_reason,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*c = googleCandidate(aux.alias)
@@ -292,7 +293,7 @@ func (f *googlePromptFeedback) UnmarshalJSON(data []byte) error {
 		alias
 		BlockReasonSnake string `json:"block_reason,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*f = googlePromptFeedback(aux.alias)
@@ -326,7 +327,7 @@ func (r *googleResponse) UnmarshalJSON(data []byte) error {
 		PromptFeedbackSnake *googlePromptFeedback `json:"prompt_feedback,omitempty"`
 		UsageMetadataSnake  *googleUsageMetadata  `json:"usage_metadata,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*r = googleResponse(aux.alias)
@@ -375,7 +376,7 @@ func normalizeJSONArgs(raw json.RawMessage) string {
 		return "{}"
 	}
 	var compacted bytes.Buffer
-	if err := json.Compact(&compacted, trimmed); err == nil {
+	if err := common.CompactJson(&compacted, trimmed); err == nil {
 		return compacted.String()
 	}
 	return string(trimmed)
@@ -389,26 +390,26 @@ func parseToolArgsToObject(args string) json.RawMessage {
 		return json.RawMessage("{}")
 	}
 	var obj map[string]any
-	if err := json.Unmarshal([]byte(trimmed), &obj); err == nil {
+	if err := common.Unmarshal([]byte(trimmed), &obj); err == nil {
 		if obj == nil {
 			return json.RawMessage("{}")
 		}
 		var compacted bytes.Buffer
-		if err := json.Compact(&compacted, []byte(trimmed)); err == nil {
+		if err := common.CompactJson(&compacted, []byte(trimmed)); err == nil {
 			return json.RawMessage(compacted.Bytes())
 		}
-		if b, err := json.Marshal(obj); err == nil {
+		if b, err := common.Marshal(obj); err == nil {
 			return json.RawMessage(b)
 		}
 	}
 	// If arguments is a valid non-object JSON value or raw string, wrap in an object.
 	var anyVal any
-	if err := json.Unmarshal([]byte(trimmed), &anyVal); err == nil && anyVal != nil {
-		if b, err := json.Marshal(map[string]any{"input": anyVal}); err == nil {
+	if err := common.Unmarshal([]byte(trimmed), &anyVal); err == nil && anyVal != nil {
+		if b, err := common.Marshal(map[string]any{"input": anyVal}); err == nil {
 			return json.RawMessage(b)
 		}
 	}
-	if b, err := json.Marshal(map[string]any{"raw": trimmed}); err == nil {
+	if b, err := common.Marshal(map[string]any{"raw": trimmed}); err == nil {
 		return json.RawMessage(b)
 	}
 	return json.RawMessage("{}")

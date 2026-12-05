@@ -1,10 +1,10 @@
 package all_test
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 	_ "github.com/QuantumNous/new-api/relay/ir/codec/all"
 )
@@ -237,7 +237,7 @@ func TestFull4x4MatrixRequestsResponsesAndStreams(t *testing.T) {
 				if err != nil {
 					t.Fatalf("ConvertRequest(%s): %v", name, err)
 				}
-				if !json.Valid(outReq) {
+				if !common.ValidJson(outReq) {
 					t.Fatalf("ConvertRequest(%s) produced invalid JSON: %s", name, string(outReq))
 				}
 				if len(irReq.Tools) != 1 || irReq.Tools[0].Name != "get_weather" {
@@ -252,7 +252,7 @@ func TestFull4x4MatrixRequestsResponsesAndStreams(t *testing.T) {
 				if err != nil {
 					t.Fatalf("ConvertResponse(%s): %v", name, err)
 				}
-				if !json.Valid(outResp) {
+				if !common.ValidJson(outResp) {
 					t.Fatalf("ConvertResponse(%s) produced invalid JSON: %s", name, string(outResp))
 				}
 				if irResp.Usage == nil || irResp.Usage.InclusiveInputTokens() != 120 || irResp.Usage.OutputTokens != 45 {
@@ -395,7 +395,7 @@ func TestVertexAndBedrockShims(t *testing.T) {
 		t.Fatal(err)
 	}
 	var vcMap map[string]any
-	if err := json.Unmarshal(vcReq, &vcMap); err != nil {
+	if err := common.Unmarshal(vcReq, &vcMap); err != nil {
 		t.Fatal(err)
 	}
 	if _, hasModel := vcMap["model"]; hasModel {
@@ -419,7 +419,7 @@ func TestVertexAndBedrockShims(t *testing.T) {
 		t.Fatal(err)
 	}
 	var bcMap map[string]any
-	if err := json.Unmarshal(bcReq, &bcMap); err != nil {
+	if err := common.Unmarshal(bcReq, &bcMap); err != nil {
 		t.Fatal(err)
 	}
 	if _, hasModel := bcMap["model"]; hasModel {

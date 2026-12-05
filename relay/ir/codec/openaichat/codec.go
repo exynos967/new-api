@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -37,12 +38,12 @@ func (f *flexInt64) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	var i int64
-	if err := json.Unmarshal(trimmed, &i); err == nil {
+	if err := common.Unmarshal(trimmed, &i); err == nil {
 		*f = flexInt64(i)
 		return nil
 	}
 	var fl float64
-	if err := json.Unmarshal(trimmed, &fl); err == nil {
+	if err := common.Unmarshal(trimmed, &fl); err == nil {
 		*f = flexInt64(math.Trunc(fl))
 		return nil
 	}
@@ -59,12 +60,12 @@ func (f *flexBool) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	var b bool
-	if err := json.Unmarshal(trimmed, &b); err == nil {
+	if err := common.Unmarshal(trimmed, &b); err == nil {
 		*f = flexBool(b)
 		return nil
 	}
 	var i int
-	if err := json.Unmarshal(trimmed, &i); err == nil {
+	if err := common.Unmarshal(trimmed, &i); err == nil {
 		*f = flexBool(i != 0)
 		return nil
 	}
@@ -88,11 +89,11 @@ func rawJSONToString(raw json.RawMessage) string {
 		return ""
 	}
 	var s string
-	if err := json.Unmarshal(trimmed, &s); err == nil {
+	if err := common.Unmarshal(trimmed, &s); err == nil {
 		return s
 	}
 	var i int64
-	if err := json.Unmarshal(trimmed, &i); err == nil {
+	if err := common.Unmarshal(trimmed, &i); err == nil {
 		return strconv.FormatInt(i, 10)
 	}
 	return string(trimmed)

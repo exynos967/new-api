@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -231,12 +232,12 @@ func (c *Codec) DecodeRequest(raw []byte, ctx *ir.ConversionContext) (*ir.Reques
 	}
 
 	var wire chatRequestWire
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	if err := common.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("openaichat: decode request: %w", err)
 	}
 
 	var topLevel map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &topLevel); err != nil {
+	if err := common.Unmarshal(raw, &topLevel); err != nil {
 		return nil, fmt.Errorf("openaichat: decode request envelope: %w", err)
 	}
 
@@ -685,7 +686,7 @@ func (c *Codec) EncodeRequest(req *ir.Request, ctx *ir.ConversionContext) ([]byt
 		}
 	}
 
-	return json.Marshal(out)
+	return common.Marshal(out)
 }
 
 func ensureExtensions(req *ir.Request) map[string]json.RawMessage {
@@ -769,7 +770,7 @@ func decodeChatMessageWithLegacy(msg chatMessage, pendingLegacyCalls map[string]
 			trimmed := bytes.TrimSpace(msg.Content)
 			if trimmed[0] == '"' {
 				var s string
-				if err := json.Unmarshal(trimmed, &s); err != nil {
+				if err := common.Unmarshal(trimmed, &s); err != nil {
 					return irMsg, fmt.Errorf("openaichat: decode tool content: %w", err)
 				}
 				tr.Content = s
@@ -885,7 +886,7 @@ func decodeMessageContent(raw json.RawMessage, skipEmptyString bool, ctx *ir.Con
 
 	if trimmed[0] == '"' {
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
+		if err := common.Unmarshal(trimmed, &s); err != nil {
 			return nil, fmt.Errorf("openaichat: decode string content: %w", err)
 		}
 		if s == "" && skipEmptyString {
@@ -900,7 +901,7 @@ func decodeMessageContent(raw json.RawMessage, skipEmptyString bool, ctx *ir.Con
 	}
 
 	var wireParts []chatContentPart
-	if err := json.Unmarshal(trimmed, &wireParts); err != nil {
+	if err := common.Unmarshal(trimmed, &wireParts); err != nil {
 		return nil, fmt.Errorf("openaichat: decode array content: %w", err)
 	}
 
@@ -985,12 +986,12 @@ func decodeImageURLPart(raw json.RawMessage) (*ir.ImageSource, error) {
 	}
 	var imgURL, detail string
 	if trimmed[0] == '"' {
-		if err := json.Unmarshal(trimmed, &imgURL); err != nil {
+		if err := common.Unmarshal(trimmed, &imgURL); err != nil {
 			return nil, fmt.Errorf("openaichat: decode image_url string: %w", err)
 		}
 	} else {
 		var obj chatImageURL
-		if err := json.Unmarshal(trimmed, &obj); err != nil {
+		if err := common.Unmarshal(trimmed, &obj); err != nil {
 			return nil, fmt.Errorf("openaichat: decode image_url object: %w", err)
 		}
 		imgURL = obj.URL
@@ -1089,13 +1090,13 @@ func decodeStopSequences(raw json.RawMessage) ([]string, error) {
 	}
 	if trimmed[0] == '"' {
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
+		if err := common.Unmarshal(trimmed, &s); err != nil {
 			return nil, err
 		}
 		return []string{s}, nil
 	}
 	var list []string
-	if err := json.Unmarshal(trimmed, &list); err != nil {
+	if err := common.Unmarshal(trimmed, &list); err != nil {
 		return nil, err
 	}
 	return list, nil
@@ -1108,7 +1109,7 @@ func decodeTools(rawTools []json.RawMessage) ([]ir.ToolDefinition, error) {
 			continue
 		}
 		var tw chatToolWire
-		if err := json.Unmarshal(rt, &tw); err != nil {
+		if err := common.Unmarshal(rt, &tw); err != nil {
 			return nil, fmt.Errorf("openaichat: decode tool: %w", err)
 		}
 		switch tw.Type {
@@ -1157,7 +1158,7 @@ func decodeToolChoice(raw json.RawMessage) (*ir.ToolChoice, error) {
 	}
 	if trimmed[0] == '"' {
 		var mode string
-		if err := json.Unmarshal(trimmed, &mode); err != nil {
+		if err := common.Unmarshal(trimmed, &mode); err != nil {
 			return nil, fmt.Errorf("openaichat: decode tool_choice string: %w", err)
 		}
 		return &ir.ToolChoice{Mode: mode}, nil
@@ -1184,7 +1185,7 @@ func decodeToolChoice(raw json.RawMessage) (*ir.ToolChoice, error) {
 			} `json:"tools"`
 		} `json:"allowed_tools,omitempty"`
 	}
-	if err := json.Unmarshal(trimmed, &obj); err != nil {
+	if err := common.Unmarshal(trimmed, &obj); err != nil {
 		return nil, fmt.Errorf("openaichat: decode tool_choice object: %w", err)
 	}
 
@@ -1235,7 +1236,7 @@ func decodeLegacyFunctionCallChoice(raw json.RawMessage) (*ir.ToolChoice, error)
 	}
 	if trimmed[0] == '"' {
 		var mode string
-		if err := json.Unmarshal(trimmed, &mode); err != nil {
+		if err := common.Unmarshal(trimmed, &mode); err != nil {
 			return nil, fmt.Errorf("openaichat: decode function_call string: %w", err)
 		}
 		return &ir.ToolChoice{Mode: mode}, nil
@@ -1243,7 +1244,7 @@ func decodeLegacyFunctionCallChoice(raw json.RawMessage) (*ir.ToolChoice, error)
 	var obj struct {
 		Name string `json:"name"`
 	}
-	if err := json.Unmarshal(trimmed, &obj); err != nil {
+	if err := common.Unmarshal(trimmed, &obj); err != nil {
 		return nil, fmt.Errorf("openaichat: decode function_call object: %w", err)
 	}
 	if obj.Name != "" {

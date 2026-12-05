@@ -1,10 +1,10 @@
 package openaichat
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -37,7 +37,7 @@ func TestZeroArgToolCallStreamsEmptyJSONObject(t *testing.T) {
 			continue
 		}
 		var chunk chatStreamChunkWire
-		if err := json.Unmarshal(f.Data, &chunk); err != nil {
+		if err := common.Unmarshal(f.Data, &chunk); err != nil {
 			continue
 		}
 		for _, ch := range chunk.Choices {
@@ -155,7 +155,7 @@ func TestReasoningDisabledBeatsResidualEffortAndMaxClampsToHigh(t *testing.T) {
 		t.Fatalf("EncodeRequest disabled error: %v", err)
 	}
 	var mDisabled map[string]any
-	if err := json.Unmarshal(rawDisabled, &mDisabled); err != nil {
+	if err := common.Unmarshal(rawDisabled, &mDisabled); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	if mDisabled["reasoning_effort"] != "none" {
@@ -175,7 +175,7 @@ func TestReasoningDisabledBeatsResidualEffortAndMaxClampsToHigh(t *testing.T) {
 		t.Fatalf("EncodeRequest max error: %v", err)
 	}
 	var mMax map[string]any
-	if err := json.Unmarshal(rawMax, &mMax); err != nil {
+	if err := common.Unmarshal(rawMax, &mMax); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	if mMax["reasoning_effort"] != "high" {
@@ -212,7 +212,7 @@ func TestCrossProtocolCustomToolsAndLegacyFunctionsFIFO(t *testing.T) {
 		t.Fatalf("EncodeRequest custom tool error: %v", err)
 	}
 	var wire map[string]any
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	if err := common.Unmarshal(raw, &wire); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	tools := wire["tools"].([]any)
@@ -283,7 +283,7 @@ func TestMultiChoiceFinishAndMaxCompletionTokensRoundTrip(t *testing.T) {
 			continue
 		}
 		var chunk chatStreamChunkWire
-		if json.Unmarshal(f.Data, &chunk) != nil {
+		if common.Unmarshal(f.Data, &chunk) != nil {
 			continue
 		}
 		for _, ch := range chunk.Choices {

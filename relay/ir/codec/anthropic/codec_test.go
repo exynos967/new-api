@@ -5,12 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
-func intPtr(v int) *int          { return &v }
+func intPtr(v int) *int           { return &v }
 func floatPtr(v float64) *float64 { return &v }
-func boolPtr(v bool) *bool       { return &v }
+func boolPtr(v bool) *bool        { return &v }
 
 func TestCodecFormat(t *testing.T) {
 	c := New()
@@ -258,7 +259,7 @@ func TestEncodeRequestMessageMergingToolFoldingAndInvariants(t *testing.T) {
 	}
 
 	var parsed map[string]any
-	if err := json.Unmarshal(raw, &parsed); err != nil {
+	if err := common.Unmarshal(raw, &parsed); err != nil {
 		t.Fatalf("unmarshal encoded request: %v", err)
 	}
 
@@ -423,7 +424,7 @@ func TestEncodeRequestForeignThinkingStrippingAndThinkingConstraints(t *testing.
 	}
 
 	var parsed map[string]any
-	if err := json.Unmarshal(raw, &parsed); err != nil {
+	if err := common.Unmarshal(raw, &parsed); err != nil {
 		t.Fatalf("unmarshal encoded request: %v", err)
 	}
 
@@ -587,7 +588,7 @@ func TestResponseDecodeAndEncodeExclusiveUsageAnd5m1hSplit(t *testing.T) {
 		t.Fatalf("EncodeResponse error: %v", err)
 	}
 	var wire map[string]any
-	if err := json.Unmarshal(encoded, &wire); err != nil {
+	if err := common.Unmarshal(encoded, &wire); err != nil {
 		t.Fatalf("unmarshal encoded response: %v", err)
 	}
 	if !strings.HasPrefix(wire["id"].(string), "msg_") {
@@ -685,7 +686,7 @@ func TestStreamFullLifecycleEncodeAndDecode(t *testing.T) {
 
 	// Verify message_start has msg_ prefix
 	var msgStart map[string]any
-	if err := json.Unmarshal(frames[0].Data, &msgStart); err != nil {
+	if err := common.Unmarshal(frames[0].Data, &msgStart); err != nil {
 		t.Fatalf("unmarshal message_start: %v", err)
 	}
 	if !strings.HasPrefix(msgStart["message"].(map[string]any)["id"].(string), "msg_") {
@@ -694,7 +695,7 @@ func TestStreamFullLifecycleEncodeAndDecode(t *testing.T) {
 
 	// Verify message_delta carries stop_reason="tool_use" and merged exclusive usage
 	var msgDelta map[string]any
-	if err := json.Unmarshal(frames[len(frames)-2].Data, &msgDelta); err != nil {
+	if err := common.Unmarshal(frames[len(frames)-2].Data, &msgDelta); err != nil {
 		t.Fatalf("unmarshal message_delta: %v", err)
 	}
 	if msgDelta["delta"].(map[string]any)["stop_reason"] != "tool_use" {
@@ -815,7 +816,7 @@ func TestAdaptiveThinkingToolChoiceDataURLAndPipelineStreamRoundTrip(t *testing.
 		t.Fatalf("EncodeRequest adaptive error: %v", err)
 	}
 	var encMap map[string]any
-	if err := json.Unmarshal(encBytes, &encMap); err != nil {
+	if err := common.Unmarshal(encBytes, &encMap); err != nil {
 		t.Fatalf("unmarshal adaptive encoded request: %v", err)
 	}
 	if encMap["system"] != "Be helpful." {
@@ -904,7 +905,7 @@ func TestAdaptiveThinkingToolChoiceDataURLAndPipelineStreamRoundTrip(t *testing.
 		t.Fatalf("unexpected trailing emitted frames: %+v", emitted)
 	}
 	var lastDelta map[string]any
-	if err := json.Unmarshal(emitted[len(emitted)-2].Data, &lastDelta); err != nil {
+	if err := common.Unmarshal(emitted[len(emitted)-2].Data, &lastDelta); err != nil {
 		t.Fatalf("unmarshal last message_delta: %v", err)
 	}
 	if lastDelta["delta"].(map[string]any)["stop_reason"] != "stop_sequence" {

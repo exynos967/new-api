@@ -10,6 +10,14 @@ import (
 
 // GetEndpointTypesByChannelType returns the preferred endpoint types for a channel/model pair.
 func GetEndpointTypesByChannelType(channelType int, modelName string) []constant.EndpointType {
+	if channelType == constant.ChannelTypeAzure {
+		if strings.HasPrefix(modelName, "claude-") {
+			return []constant.EndpointType{constant.EndpointTypeAnthropic, constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse}
+		}
+		if _, _, caps, known := openaimodel.ResolveAzure(modelName); known && caps.ResponsesOnly {
+			return []constant.EndpointType{constant.EndpointTypeOpenAIResponse}
+		}
+	}
 	if channelType == constant.ChannelTypeMistral && strings.HasPrefix(strings.ToLower(modelName), "mistral-moderation-") {
 		return []constant.EndpointType{constant.EndpointTypeModerations}
 	}
@@ -108,6 +116,9 @@ func GetEndpointTypesByChannelType(channelType int, modelName string) []constant
 			return []constant.EndpointType{constant.EndpointTypeGemini, constant.EndpointTypeOpenAI}
 		}
 	case constant.ChannelTypeGemini:
+		if constant.IsGeminiDecisionModel(modelName) {
+			return []constant.EndpointType{constant.EndpointTypeGeminiDecisions, constant.EndpointTypeOpenAIDecisions}
+		}
 		endpointTypes = []constant.EndpointType{constant.EndpointTypeGemini, constant.EndpointTypeOpenAI}
 	case constant.ChannelTypeOpenRouter:
 		return openRouterEndpointTypes(modelName)

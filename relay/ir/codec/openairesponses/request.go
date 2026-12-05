@@ -7,32 +7,33 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
 type responsesRequestWire struct {
-	Model                string                  `json:"model"`
-	Instructions         string                  `json:"instructions,omitempty"`
-	Input                json.RawMessage         `json:"input,omitempty"`
-	Tools                []json.RawMessage       `json:"tools,omitempty"`
-	ToolChoice           json.RawMessage         `json:"tool_choice,omitempty"`
-	ParallelToolCalls    *bool                   `json:"parallel_tool_calls,omitempty"`
-	MaxOutputTokens      *int                    `json:"max_output_tokens,omitempty"`
-	Temperature          *float64                `json:"temperature,omitempty"`
-	TopP                 *float64                `json:"top_p,omitempty"`
-	TopLogProbs          *int                    `json:"top_logprobs,omitempty"`
-	User                 string                  `json:"user,omitempty"`
-	Store                *bool                   `json:"store,omitempty"`
-	Truncation           string                  `json:"truncation,omitempty"`
-	PreviousResponseID   string                  `json:"previous_response_id,omitempty"`
-	ServiceTier          string                  `json:"service_tier,omitempty"`
-	Stream               bool                    `json:"stream,omitempty"`
-	Include              []string                `json:"include,omitempty"`
-	Metadata             map[string]any          `json:"metadata,omitempty"`
-	PromptCacheKey       string                  `json:"prompt_cache_key,omitempty"`
-	PromptCacheRetention string                  `json:"prompt_cache_retention,omitempty"`
-	Reasoning            *responsesReasoningCfg  `json:"reasoning,omitempty"`
-	Text                 *responsesTextConfig    `json:"text,omitempty"`
+	Model                string                 `json:"model"`
+	Instructions         string                 `json:"instructions,omitempty"`
+	Input                json.RawMessage        `json:"input,omitempty"`
+	Tools                []json.RawMessage      `json:"tools,omitempty"`
+	ToolChoice           json.RawMessage        `json:"tool_choice,omitempty"`
+	ParallelToolCalls    *bool                  `json:"parallel_tool_calls,omitempty"`
+	MaxOutputTokens      *int                   `json:"max_output_tokens,omitempty"`
+	Temperature          *float64               `json:"temperature,omitempty"`
+	TopP                 *float64               `json:"top_p,omitempty"`
+	TopLogProbs          *int                   `json:"top_logprobs,omitempty"`
+	User                 string                 `json:"user,omitempty"`
+	Store                *bool                  `json:"store,omitempty"`
+	Truncation           string                 `json:"truncation,omitempty"`
+	PreviousResponseID   string                 `json:"previous_response_id,omitempty"`
+	ServiceTier          string                 `json:"service_tier,omitempty"`
+	Stream               bool                   `json:"stream,omitempty"`
+	Include              []string               `json:"include,omitempty"`
+	Metadata             map[string]any         `json:"metadata,omitempty"`
+	PromptCacheKey       string                 `json:"prompt_cache_key,omitempty"`
+	PromptCacheRetention string                 `json:"prompt_cache_retention,omitempty"`
+	Reasoning            *responsesReasoningCfg `json:"reasoning,omitempty"`
+	Text                 *responsesTextConfig   `json:"text,omitempty"`
 }
 
 type responsesReasoningCfg struct {
@@ -54,18 +55,18 @@ type responsesTextFormat struct {
 }
 
 type responsesInputItemWire struct {
-	Type             string                     `json:"type,omitempty"`
-	ID               string                     `json:"id,omitempty"`
-	Status           string                     `json:"status,omitempty"`
-	Role             string                     `json:"role,omitempty"`
-	Content          json.RawMessage            `json:"content,omitempty"`
-	CallID           string                     `json:"call_id,omitempty"`
-	Name             string                     `json:"name,omitempty"`
-	Arguments        string                     `json:"arguments,omitempty"`
-	Input            string                     `json:"input,omitempty"`
-	Output           json.RawMessage            `json:"output,omitempty"`
-	Summary          []responsesReasoningPart   `json:"summary,omitempty"`
-	EncryptedContent string                     `json:"encrypted_content,omitempty"`
+	Type             string                   `json:"type,omitempty"`
+	ID               string                   `json:"id,omitempty"`
+	Status           string                   `json:"status,omitempty"`
+	Role             string                   `json:"role,omitempty"`
+	Content          json.RawMessage          `json:"content,omitempty"`
+	CallID           string                   `json:"call_id,omitempty"`
+	Name             string                   `json:"name,omitempty"`
+	Arguments        string                   `json:"arguments,omitempty"`
+	Input            string                   `json:"input,omitempty"`
+	Output           json.RawMessage          `json:"output,omitempty"`
+	Summary          []responsesReasoningPart `json:"summary,omitempty"`
+	EncryptedContent string                   `json:"encrypted_content,omitempty"`
 }
 
 type responsesReasoningPart struct {
@@ -74,17 +75,17 @@ type responsesReasoningPart struct {
 }
 
 type responsesContentPartWire struct {
-	Type        string                     `json:"type,omitempty"`
-	Text        string                     `json:"text,omitempty"`
-	Refusal     string                     `json:"refusal,omitempty"`
-	ImageURL    json.RawMessage            `json:"image_url,omitempty"`
-	Detail      string                     `json:"detail,omitempty"`
-	FileID      string                     `json:"file_id,omitempty"`
-	Filename    string                     `json:"filename,omitempty"`
-	FileURL     string                     `json:"file_url,omitempty"`
-	FileData    string                     `json:"file_data,omitempty"`
-	InputAudio  *responsesInputAudioWire   `json:"input_audio,omitempty"`
-	Annotations []responsesAnnotationWire  `json:"annotations,omitempty"`
+	Type        string                    `json:"type,omitempty"`
+	Text        string                    `json:"text,omitempty"`
+	Refusal     string                    `json:"refusal,omitempty"`
+	ImageURL    json.RawMessage           `json:"image_url,omitempty"`
+	Detail      string                    `json:"detail,omitempty"`
+	FileID      string                    `json:"file_id,omitempty"`
+	Filename    string                    `json:"filename,omitempty"`
+	FileURL     string                    `json:"file_url,omitempty"`
+	FileData    string                    `json:"file_data,omitempty"`
+	InputAudio  *responsesInputAudioWire  `json:"input_audio,omitempty"`
+	Annotations []responsesAnnotationWire `json:"annotations,omitempty"`
 }
 
 type responsesInputAudioWire struct {
@@ -162,11 +163,11 @@ func (c *Codec) DecodeRequest(raw []byte, ctx *ir.ConversionContext) (*ir.Reques
 		return nil, fmt.Errorf("openairesponses: empty request body")
 	}
 	var wire responsesRequestWire
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	if err := common.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("openairesponses: decode request: %w", err)
 	}
 	var topLevel map[string]json.RawMessage
-	_ = json.Unmarshal(raw, &topLevel)
+	_ = common.Unmarshal(raw, &topLevel)
 
 	req := &ir.Request{
 		Model:             wire.Model,
@@ -265,7 +266,7 @@ func decodeRequestInput(rawInput json.RawMessage, req *ir.Request) error {
 
 	if trimmed[0] == '"' {
 		var text string
-		if err := json.Unmarshal(trimmed, &text); err != nil {
+		if err := common.Unmarshal(trimmed, &text); err != nil {
 			return fmt.Errorf("openairesponses: decode string input: %w", err)
 		}
 		req.Messages = append(req.Messages, ir.Message{
@@ -282,7 +283,7 @@ func decodeRequestInput(rawInput json.RawMessage, req *ir.Request) error {
 	}
 
 	var items []json.RawMessage
-	if err := json.Unmarshal(trimmed, &items); err != nil {
+	if err := common.Unmarshal(trimmed, &items); err != nil {
 		return fmt.Errorf("openairesponses: decode input array: %w", err)
 	}
 
@@ -293,7 +294,7 @@ func decodeRequestInput(rawInput json.RawMessage, req *ir.Request) error {
 			continue
 		}
 		var item responsesInputItemWire
-		if err := json.Unmarshal(itemTrimmed, &item); err != nil {
+		if err := common.Unmarshal(itemTrimmed, &item); err != nil {
 			return fmt.Errorf("openairesponses: decode input[%d]: %w", idx, err)
 		}
 
@@ -439,7 +440,7 @@ func decodeMessageContent(raw json.RawMessage) ([]ir.ContentPart, error) {
 	}
 	if trimmed[0] == '"' {
 		var text string
-		if err := json.Unmarshal(trimmed, &text); err != nil {
+		if err := common.Unmarshal(trimmed, &text); err != nil {
 			return nil, err
 		}
 		return []ir.ContentPart{{Type: ir.PartText, Text: text}}, nil
@@ -449,7 +450,7 @@ func decodeMessageContent(raw json.RawMessage) ([]ir.ContentPart, error) {
 	}
 
 	var wireParts []responsesContentPartWire
-	if err := json.Unmarshal(trimmed, &wireParts); err != nil {
+	if err := common.Unmarshal(trimmed, &wireParts); err != nil {
 		return nil, err
 	}
 
@@ -553,13 +554,13 @@ func decodeInputImage(rawURL json.RawMessage, topDetail string) *ir.ImageSource 
 	var urlStr string
 	detail := topDetail
 	if trimmed[0] == '"' {
-		_ = json.Unmarshal(trimmed, &urlStr)
+		_ = common.Unmarshal(trimmed, &urlStr)
 	} else if trimmed[0] == '{' {
 		var obj struct {
 			URL    string `json:"url"`
 			Detail string `json:"detail"`
 		}
-		if err := json.Unmarshal(trimmed, &obj); err == nil {
+		if err := common.Unmarshal(trimmed, &obj); err == nil {
 			urlStr = obj.URL
 			if detail == "" {
 				detail = obj.Detail
@@ -607,7 +608,7 @@ func decodeToolOutput(callID string, rawOutput json.RawMessage) (*ir.ToolResult,
 	}
 	if trimmed[0] == '"' {
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
+		if err := common.Unmarshal(trimmed, &s); err != nil {
 			return nil, err
 		}
 		tr.Content = s
@@ -615,7 +616,7 @@ func decodeToolOutput(callID string, rawOutput json.RawMessage) (*ir.ToolResult,
 	}
 	if trimmed[0] == '[' {
 		var wireParts []responsesContentPartWire
-		if err := json.Unmarshal(trimmed, &wireParts); err != nil {
+		if err := common.Unmarshal(trimmed, &wireParts); err != nil {
 			return nil, err
 		}
 		parts := make([]ir.ContentPart, 0, len(wireParts))
@@ -637,7 +638,7 @@ func decodeReasoningItem(itemID string, summary []responsesReasoningPart, rawCon
 	var contentParts []responsesReasoningPart
 	trimmed := bytes.TrimSpace(rawContent)
 	if len(trimmed) > 0 && trimmed[0] == '[' {
-		_ = json.Unmarshal(trimmed, &contentParts)
+		_ = common.Unmarshal(trimmed, &contentParts)
 	}
 	contentText := joinReasoningParts(contentParts)
 
@@ -676,7 +677,7 @@ func decodeRequestTools(rawTools []json.RawMessage) []ir.ToolDefinition {
 			continue
 		}
 		var wire responsesToolWire
-		if err := json.Unmarshal(trimmed, &wire); err != nil {
+		if err := common.Unmarshal(trimmed, &wire); err != nil {
 			continue
 		}
 		switch wire.Type {
@@ -729,13 +730,13 @@ func decodeToolChoice(raw json.RawMessage) (*ir.ToolChoice, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if trimmed[0] == '"' {
 		var mode string
-		if err := json.Unmarshal(trimmed, &mode); err != nil {
+		if err := common.Unmarshal(trimmed, &mode); err != nil {
 			return nil, fmt.Errorf("openairesponses: decode tool_choice string: %w", err)
 		}
 		return &ir.ToolChoice{Mode: mode}, nil
 	}
 	var obj responsesToolChoiceObj
-	if err := json.Unmarshal(trimmed, &obj); err != nil {
+	if err := common.Unmarshal(trimmed, &obj); err != nil {
 		return nil, fmt.Errorf("openairesponses: decode tool_choice object: %w", err)
 	}
 	switch obj.Type {
@@ -1021,7 +1022,7 @@ func (c *Codec) EncodeRequest(req *ir.Request, ctx *ir.ConversionContext) ([]byt
 		}
 	}
 
-	return json.Marshal(out)
+	return common.Marshal(out)
 }
 
 func encodeRequestInput(req *ir.Request, ctx *ir.ConversionContext) []any {

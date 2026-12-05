@@ -1,10 +1,11 @@
 package ir
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/QuantumNous/new-api/common"
 )
 
 func TestTurnBridgeSaveLoadAndTTLExpiry(t *testing.T) {
@@ -119,7 +120,7 @@ func TestShimTransforms(t *testing.T) {
 		t.Fatalf("ApplyJSONTransforms error: %v", err)
 	}
 	var m map[string]any
-	if err := json.Unmarshal(out, &m); err != nil {
+	if err := common.Unmarshal(out, &m); err != nil {
 		t.Fatalf("unmarshal error: %v", err)
 	}
 	if _, exists := m["model"]; exists {

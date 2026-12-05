@@ -59,6 +59,13 @@ import {
   selectFilter,
 } from '../../../../helpers';
 import ModelSelectModal from './ModelSelectModal';
+import AzureDiscoveryFields, { AzureModelDiscoveryStatus } from './AzureDiscoveryFields';
+import { useAzureDiscovery } from '../../../../hooks/channels/useAzureDiscovery';
+import {
+  applyAzureDiscoveryResult,
+  azureConnectionDraft,
+  getAzureDiscoveryModelConfig,
+} from '../../../../hooks/channels/azureDiscovery';
 import SingleModelSelectModal from './SingleModelSelectModal';
 import OllamaModelModal from './OllamaModelModal';
 import CodexOAuthModal from './CodexOAuthModal';
@@ -240,6 +247,10 @@ const EditChannelModal = (props) => {
     system_prompt: '',
     system_prompt_override: false,
     settings: '',
+    azure_resource_id: '',
+    azure_region: '',
+    azure_region_source: '',
+    azure_auto_model_mapping: true,
     // 仅 Vertex: 密钥格式（存入 settings.vertex_key_type）
     vertex_key_type: 'json',
     // 仅 Vertex: 服务层级与 PayGo 调度（存入 settings.vertex_service_tier / vertex_paygo_only）
@@ -308,6 +319,21 @@ const EditChannelModal = (props) => {
   const [isModalOpenurl, setIsModalOpenurl] = useState(false);
   const [modelModalVisible, setModelModalVisible] = useState(false);
   const [fetchedModels, setFetchedModels] = useState([]);
+  const [savedAzureDraft, setSavedAzureDraft] = useState(null);
+  const channelLoadRequestRef = useRef(0);
+  const azureDiscovery = useAzureDiscovery({
+    visible: props.visible,
+    channelId,
+    inputs,
+    savedDraft: savedAzureDraft,
+    canOverride: isRoot(),
+    onResult: (result, target) => {
+      if (target !== 'region' && !result.model_error) {
+        setFetchedModels(getAzureDiscoveryModelConfig(inputs, result).models);
+      }
+      setInputs((current) => applyAzureDiscoveryResult(current, result, target));
+    },
+  });
   const [modelMappingValueModalVisible, setModelMappingValueModalVisible] =
     useState(false);
   const [modelMappingValueModalModels, setModelMappingValueModalModels] =
@@ -675,6 +701,7 @@ const EditChannelModal = (props) => {
     if (
       name === 'base_url' &&
       value.endsWith('/v1') &&
+      inputs.type !== 3 &&
       inputs.type !== TYPESAFE_CHANNEL_TYPE &&
       inputs.type !== MIMO_CHANNEL_TYPE &&
       inputs.type !== BILIBILI_CHANNEL_TYPE &&
@@ -691,10 +718,24 @@ const EditChannelModal = (props) => {
       });
       return;
     }
-    setInputs((inputs) => ({ ...inputs, [name]: value }));
+    setInputs((inputs) => {
+      const next = { ...inputs, [name]: value };
+      if (inputs.type === 3 && ['base_url', 'type'].includes(name) && inputs[name] !== value) {
+        next.azure_region = '';
+        next.azure_region_source = '';
+        let settings;
+        try { settings = JSON.parse(inputs.settings || '{}'); } catch { settings = {}; }
+        next.settings = JSON.stringify({ ...settings, azure_region: '', azure_region_source: '', azure_deployment_models: {} });
+      }
+      return next;
+    });
     if (name === 'type') {
       let localModels = [];
       switch (value) {
+        case 3:
+          localModels = getChannelModels(value);
+          setInputs((prev) => ({ ...prev, models: [], azure_region: '', azure_region_source: '' }));
+          break;
         case BILIBILI_CHANNEL_TYPE:
         case BILIBILI_WEB_CHANNEL_TYPE:
           localModels = getChannelModels(value);
@@ -845,6 +886,7 @@ const EditChannelModal = (props) => {
           break;
       }
       if (
+        value !== 3 &&
         value !== MODAL_CHANNEL_TYPE &&
         value !== KILO_CHANNEL_TYPE &&
         value !== CLINE_CHANNEL_TYPE &&
@@ -992,8 +1034,10 @@ const EditChannelModal = (props) => {
   };
 
   const loadChannel = async () => {
+    const requestId = ++channelLoadRequestRef.current;
     setLoading(true);
     let res = await API.get(`/api/channel/${channelId}`);
+    if (requestId !== channelLoadRequestRef.current) return;
     if (res === undefined) {
       return;
     }
@@ -1271,6 +1315,12 @@ const EditChannelModal = (props) => {
       })();
       data.bilibili_web_source_language = bilibiliSettings.bilibili_web_source_language || 'zh';
       data.bilibili_web_target_language = bilibiliSettings.bilibili_web_target_language || 'en';
+      data.azure_resource_id = bilibiliSettings.azure_resource_id || '';
+      data.azure_region = bilibiliSettings.azure_region || '';
+      data.azure_region_source = bilibiliSettings.azure_region_source || '';
+      data.azure_auto_model_mapping =
+        bilibiliSettings.azure_auto_model_mapping !== false;
+      setSavedAzureDraft({ channelId, json: JSON.stringify(azureConnectionDraft(data)) });
       initialBaseUrlRef.current = data.base_url || '';
       data.clear_key = false;
       setInputs(data);
@@ -1328,6 +1378,14 @@ const EditChannelModal = (props) => {
 
   const fetchUpstreamModelList = async (name, options = {}) => {
     const silent = !!options.silent;
+    if (inputs.type === 3) {
+      const result = await azureDiscovery.discover('models');
+      if (!result || result.model_error) return null;
+      if (!silent) setModelModalVisible(true);
+      return options.rawDeploymentIDs
+        ? result.models
+        : getAzureDiscoveryModelConfig(inputs, result).models;
+    }
     setLoading(true);
     const models = [];
     let err = false;
@@ -1468,9 +1526,17 @@ const EditChannelModal = (props) => {
       return;
     }
 
-    let modelsToUse = fetchedModels;
+    let modelsToUse =
+      inputs.type === 3
+        ? azureDiscovery.result?.model_error
+          ? []
+          : azureDiscovery.result?.models || []
+        : fetchedModels;
     if (!Array.isArray(modelsToUse) || modelsToUse.length === 0) {
-      const fetched = await fetchUpstreamModelList('models', { silent: true });
+      const fetched = await fetchUpstreamModelList('models', {
+        silent: true,
+        rawDeploymentIDs: inputs.type === 3,
+      });
       if (Array.isArray(fetched)) {
         modelsToUse = fetched;
       }
@@ -1614,7 +1680,13 @@ const EditChannelModal = (props) => {
   useEffect(() => {
     const modelMap = new Map();
 
-    originModelOptions.forEach((option) => {
+    const availableOptions =
+      inputs.type === 3 && azureDiscovery.result?.model_source
+        ? getAzureDiscoveryModelConfig(inputs, azureDiscovery.result).models.map(
+            (value) => ({ key: value, label: value, value }),
+          )
+        : originModelOptions;
+    availableOptions.forEach((option) => {
       const v = (option.value || '').trim();
       if (!modelMap.has(v)) {
         modelMap.set(v, option);
@@ -1654,7 +1726,15 @@ const EditChannelModal = (props) => {
     });
 
     setModelOptions(optionsWithIcon);
-  }, [originModelOptions, inputs.models, t]);
+  }, [
+    originModelOptions,
+    inputs.models,
+    inputs.type,
+    inputs.azure_auto_model_mapping,
+    inputs.model_mapping,
+    azureDiscovery.result,
+    t,
+  ]);
 
   useEffect(() => {
     fetchModels().then();
@@ -1679,6 +1759,7 @@ const EditChannelModal = (props) => {
 
   useEffect(() => {
     setModelSearchValue('');
+    channelLoadRequestRef.current += 1;
     if (props.visible) {
       if (isEdit) {
         loadChannel();
@@ -1721,6 +1802,7 @@ const EditChannelModal = (props) => {
 
   // 统一的模态框重置函数
   const resetModalState = () => {
+    setSavedAzureDraft(null);
     resolveStatusCodeRiskConfirm(false);
     formApiRef.current?.reset();
     // 重置渠道设置状态
@@ -2359,7 +2441,24 @@ const EditChannelModal = (props) => {
       settings.upstream_model_update_last_check_time = 0;
     }
 
+    if (localInputs.type === 3) {
+      // Discovery fields are controlled inputs outside Semi Form's registered fields.
+      settings.azure_resource_id = (inputs.azure_resource_id || '').trim();
+      settings.azure_region = inputs.azure_region || '';
+      settings.azure_region_source = inputs.azure_region_source || '';
+      settings.azure_auto_model_mapping = inputs.azure_auto_model_mapping !== false;
+      try {
+        settings.azure_deployment_models =
+          JSON.parse(inputs.settings || '{}').azure_deployment_models || {};
+      } catch {
+        settings.azure_deployment_models = {};
+      }
+    }
     localInputs.settings = JSON.stringify(settings);
+    delete localInputs.azure_resource_id;
+    delete localInputs.azure_region;
+    delete localInputs.azure_region_source;
+    delete localInputs.azure_auto_model_mapping;
 
     // 清理不需要发送到后端的字段
     delete localInputs.force_format;
@@ -4380,9 +4479,9 @@ const EditChannelModal = (props) => {
                             <Form.Input
                               field='azure_responses_version'
                               label={t(
-                                '默认 Responses API 版本，为空则使用上方版本',
+                                'Responses API 版本（留空使用 v1）',
                               )}
-                              placeholder={t('例如：preview')}
+                              placeholder={t('留空使用 v1；旧版接口可填写日期版本')}
                               onChange={(value) =>
                                 handleChannelOtherSettingsChange(
                                   'azure_responses_version',
@@ -4392,6 +4491,44 @@ const EditChannelModal = (props) => {
                               showClear
                             />
                           </div>
+                          <AzureDiscoveryFields
+                            inputs={inputs}
+                            discovery={azureDiscovery}
+                            canOverride={isRoot()}
+                            onAutoModelMappingChange={(value) => {
+                              handleChannelOtherSettingsChange(
+                                'azure_auto_model_mapping',
+                                value,
+                              );
+                              if (
+                                azureDiscovery.result &&
+                                !azureDiscovery.result.model_error
+                              ) {
+                                const nextInputs = {
+                                  ...inputs,
+                                  azure_auto_model_mapping: value,
+                                };
+                                setFetchedModels(
+                                  getAzureDiscoveryModelConfig(
+                                    nextInputs,
+                                    azureDiscovery.result,
+                                  ).models,
+                                );
+                                if (value)
+                                  setInputs((current) =>
+                                    applyAzureDiscoveryResult(
+                                      current,
+                                      azureDiscovery.result,
+                                      'models',
+                                    ),
+                                  );
+                              }
+                            }}
+                            onResourceIDChange={(value) => {
+                              handleChannelOtherSettingsChange('azure_resource_id', value);
+                              setInputs((current) => applyAzureDiscoveryResult(current, {}, 'region'));
+                            }}
+                          />
                         </>
                       )}
 
@@ -4816,13 +4953,15 @@ const EditChannelModal = (props) => {
                             <Button
                               size='small'
                               type='tertiary'
+                              loading={inputs.type === 3 && ['all', 'models'].includes(azureDiscovery.busy)}
                               disabled={
-                                !isEdit &&
+                                (inputs.type === 3 && (!azureDiscovery.enabled || !!azureDiscovery.busy)) ||
+                                (!isEdit &&
                                 isVertexChannel(inputs.type) &&
                                 getServiceAccountKeyType(inputs.type, inputs.vertex_key_type) === 'json' &&
                                 !useManualInput &&
                                 vertexKeys.length === 0 &&
-                                vertexFileList.length === 0
+                                vertexFileList.length === 0)
                               }
                               onClick={() => fetchUpstreamModelList('models')}
                             >
@@ -4875,6 +5014,8 @@ const EditChannelModal = (props) => {
                         </Space>
                       }
                     />
+
+                  {inputs.type === 3 && <AzureModelDiscoveryStatus discovery={azureDiscovery} />}
 
                   {/* Custom Model Name - Core Config */}
                   <Form.Input

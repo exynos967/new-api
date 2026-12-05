@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -63,7 +64,7 @@ func (c *Codec) DecodeStreamEvent(sseEvent string, rawData []byte, ctx *ir.Strea
 	}
 
 	var wire responsesStreamEventWire
-	if err := json.Unmarshal(trimmed, &wire); err != nil {
+	if err := common.Unmarshal(trimmed, &wire); err != nil {
 		return nil, fmt.Errorf("openairesponses: decode stream event: %w", err)
 	}
 
@@ -504,7 +505,7 @@ func decodeStreamTerminal(eventType string, wire *responsesStreamEventWire, ctx 
 		noPriorItems := !ctx.MessageItemStarted && !ctx.ReasoningItemStarted && len(ctx.ToolCallOrder) == 0 && ctx.AccumulatedText.Len() == 0 && ctx.AccumulatedReasoning.Len() == 0
 		for idx, rawItem := range wire.Response.Output {
 			var item responsesOutputItemWire
-			if err := json.Unmarshal(rawItem, &item); err != nil {
+			if err := common.Unmarshal(rawItem, &item); err != nil {
 				continue
 			}
 			switch item.Type {
@@ -653,7 +654,7 @@ func extractStreamError(wire *responsesStreamEventWire) (msg, errType, errCode s
 			Type    string `json:"type"`
 			Code    any    `json:"code"`
 		}
-		if err := json.Unmarshal(rawErr, &errObj); err == nil {
+		if err := common.Unmarshal(rawErr, &errObj); err == nil {
 			msg = errObj.Message
 			if errObj.Type != "" {
 				errType = errObj.Type
@@ -1480,7 +1481,7 @@ func makeSSEFrame(ctx *ir.StreamContext, eventType string, fields map[string]any
 	// Always stamp canonical SSE event discriminator & monotonic sequence_number last so fields cannot clobber them.
 	payload["type"] = eventType
 	payload["sequence_number"] = ctx.NextSeq()
-	data, _ := json.Marshal(payload)
+	data, _ := common.Marshal(payload)
 	return ir.SSEFrame{
 		Event: eventType,
 		Data:  data,
@@ -1489,13 +1490,11 @@ func makeSSEFrame(ctx *ir.StreamContext, eventType string, fields map[string]any
 
 func rewritePassthroughSeq(ctx *ir.StreamContext, raw json.RawMessage) []byte {
 	var obj map[string]any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if err := dec.Decode(&obj); err != nil || obj == nil {
+	if err := common.DecodeJsonUseNumber(bytes.NewReader(raw), &obj); err != nil || obj == nil {
 		return raw
 	}
 	obj["sequence_number"] = ctx.NextSeq()
-	out, err := json.Marshal(obj)
+	out, err := common.Marshal(obj)
 	if err != nil {
 		return raw
 	}

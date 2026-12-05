@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -34,7 +35,7 @@ func (r *googleRequest) UnmarshalJSON(data []byte) error {
 		SafetySettingsSnake    json.RawMessage         `json:"safety_settings,omitempty"`
 		CachedContentSnake     string                  `json:"cached_content,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*r = googleRequest(aux.alias)
@@ -69,7 +70,7 @@ func (f *googleFunctionDeclaration) UnmarshalJSON(data []byte) error {
 		alias
 		ParametersJSONSchemaSnake json.RawMessage `json:"parameters_json_schema,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*f = googleFunctionDeclaration(aux.alias)
@@ -89,7 +90,7 @@ func (tc *googleToolConfig) UnmarshalJSON(data []byte) error {
 		alias
 		FunctionCallingConfigSnake *googleFunctionCallingConfig `json:"function_calling_config,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*tc = googleToolConfig(aux.alias)
@@ -110,7 +111,7 @@ func (fcc *googleFunctionCallingConfig) UnmarshalJSON(data []byte) error {
 		alias
 		AllowedFunctionNamesSnake []string `json:"allowed_function_names,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*fcc = googleFunctionCallingConfig(aux.alias)
@@ -134,7 +135,7 @@ func (tc *googleThinkingConfig) UnmarshalJSON(data []byte) error {
 		ThinkingBudgetSnake  *int   `json:"thinking_budget,omitempty"`
 		ThinkingLevelSnake   string `json:"thinking_level,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*tc = googleThinkingConfig(aux.alias)
@@ -201,7 +202,7 @@ func (gc *googleGenerationConfig) UnmarshalJSON(data []byte) error {
 		ThinkingConfig       *googleThinkingConfig `json:"thinkingConfig,omitempty"`
 		ThinkingConfigSnake  *googleThinkingConfig `json:"thinking_config,omitempty"`
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := common.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	gc.MaxOutputTokens = aux.MaxOutputTokens
@@ -293,7 +294,7 @@ func (c *Codec) DecodeRequest(raw []byte, ctx *ir.ConversionContext) (*ir.Reques
 		return nil, errors.New("google: empty request body")
 	}
 	var gReq googleRequest
-	if err := json.Unmarshal(raw, &gReq); err != nil {
+	if err := common.Unmarshal(raw, &gReq); err != nil {
 		return nil, fmt.Errorf("google: decode request: %w", err)
 	}
 
@@ -429,7 +430,7 @@ func (c *Codec) DecodeRequest(raw []byte, ctx *ir.ConversionContext) (*ir.Reques
 		if req.ProviderExtensions == nil {
 			req.ProviderExtensions = make(map[string]json.RawMessage)
 		}
-		if b, err := json.Marshal(gReq.CachedContent); err == nil {
+		if b, err := common.Marshal(gReq.CachedContent); err == nil {
 			req.ProviderExtensions["google_cached_content"] = b
 		}
 	}
@@ -569,12 +570,12 @@ func extractFunctionResponseContent(raw json.RawMessage) (string, bool) {
 	}
 	if trimmed[0] == '"' {
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err == nil {
+		if err := common.Unmarshal(trimmed, &s); err == nil {
 			return s, false
 		}
 	}
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &obj); err == nil && len(obj) == 1 {
+	if err := common.Unmarshal(trimmed, &obj); err == nil && len(obj) == 1 {
 		for k, v := range obj {
 			switch k {
 			case "result", "content", "output":
@@ -585,7 +586,7 @@ func extractFunctionResponseContent(raw json.RawMessage) (string, bool) {
 		}
 	}
 	var compacted bytes.Buffer
-	if err := json.Compact(&compacted, trimmed); err == nil {
+	if err := common.CompactJson(&compacted, trimmed); err == nil {
 		return compacted.String(), false
 	}
 	return string(trimmed), false
@@ -598,12 +599,12 @@ func unwrapSingleFieldValue(raw json.RawMessage) string {
 	}
 	if trimmed[0] == '"' {
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err == nil {
+		if err := common.Unmarshal(trimmed, &s); err == nil {
 			return s
 		}
 	}
 	var compacted bytes.Buffer
-	if err := json.Compact(&compacted, trimmed); err == nil {
+	if err := common.CompactJson(&compacted, trimmed); err == nil {
 		return compacted.String()
 	}
 	return string(trimmed)
@@ -617,12 +618,12 @@ func decodeGoogleTools(raw json.RawMessage) ([]ir.ToolDefinition, error) {
 
 	var toolObjects []map[string]json.RawMessage
 	if trimmed[0] == '[' {
-		if err := json.Unmarshal(trimmed, &toolObjects); err != nil {
+		if err := common.Unmarshal(trimmed, &toolObjects); err != nil {
 			return nil, err
 		}
 	} else if trimmed[0] == '{' {
 		var single map[string]json.RawMessage
-		if err := json.Unmarshal(trimmed, &single); err != nil {
+		if err := common.Unmarshal(trimmed, &single); err != nil {
 			return nil, err
 		}
 		toolObjects = []map[string]json.RawMessage{single}
@@ -648,7 +649,7 @@ func decodeGoogleTools(raw json.RawMessage) ([]ir.ToolDefinition, error) {
 					continue
 				}
 				var decls []googleFunctionDeclaration
-				if err := json.Unmarshal(val, &decls); err != nil {
+				if err := common.Unmarshal(val, &decls); err != nil {
 					return nil, err
 				}
 				for _, d := range decls {
@@ -670,7 +671,7 @@ func decodeGoogleTools(raw json.RawMessage) ([]ir.ToolDefinition, error) {
 			}
 
 			// Built-in / Google-native tool (googleSearch, google_search, codeExecution, urlContext, etc.)
-			singleObj, err := json.Marshal(map[string]json.RawMessage{k: val})
+			singleObj, err := common.Marshal(map[string]json.RawMessage{k: val})
 			if err != nil {
 				return nil, err
 			}
@@ -935,13 +936,13 @@ func (c *Codec) EncodeRequest(req *ir.Request, ctx *ir.ConversionContext) ([]byt
 		}
 		if rawCached, ok := req.ProviderExtensions["google_cached_content"]; ok && !isNullOrEmptyRaw(rawCached) {
 			var cached string
-			if err := json.Unmarshal(rawCached, &cached); err == nil {
+			if err := common.Unmarshal(rawCached, &cached); err == nil {
 				gReq.CachedContent = cached
 			}
 		}
 	}
 
-	return json.Marshal(gReq)
+	return common.Marshal(gReq)
 }
 
 func encodeRequestPart(p ir.ContentPart, toolNameByID map[string]string, fallbackToolNameByID map[string]string, ctx *ir.ConversionContext) (googlePart, bool) {
@@ -1170,16 +1171,16 @@ func buildFunctionResponseObject(tr *ir.ToolResult) json.RawMessage {
 	trimmed := strings.TrimSpace(content)
 	if trimmed != "" && trimmed[0] == '{' {
 		var obj map[string]any
-		if err := json.Unmarshal([]byte(trimmed), &obj); err == nil && obj != nil {
+		if err := common.Unmarshal([]byte(trimmed), &obj); err == nil && obj != nil {
 			if tr.IsError {
 				if _, hasErr := obj["error"]; !hasErr {
-					if b, err := json.Marshal(map[string]any{"error": obj}); err == nil {
+					if b, err := common.Marshal(map[string]any{"error": obj}); err == nil {
 						return json.RawMessage(b)
 					}
 				}
 			}
 			var compacted bytes.Buffer
-			if err := json.Compact(&compacted, []byte(trimmed)); err == nil {
+			if err := common.CompactJson(&compacted, []byte(trimmed)); err == nil {
 				return json.RawMessage(compacted.Bytes())
 			}
 		}
@@ -1188,7 +1189,7 @@ func buildFunctionResponseObject(tr *ir.ToolResult) json.RawMessage {
 	if tr.IsError {
 		key = "error"
 	}
-	b, err := json.Marshal(map[string]any{key: content})
+	b, err := common.Marshal(map[string]any{key: content})
 	if err != nil {
 		return json.RawMessage(`{"result":""}`)
 	}
@@ -1249,7 +1250,7 @@ func encodeGoogleTools(tools []ir.ToolDefinition, ctx *ir.ConversionContext) (js
 			}
 		}
 		if isKnownGoogleNative {
-			entry, err := json.Marshal(map[string]any{canonicalKey: map[string]any{}})
+			entry, err := common.Marshal(map[string]any{canonicalKey: map[string]any{}})
 			if err == nil {
 				toolEntries = append(toolEntries, entry)
 			}
@@ -1265,7 +1266,7 @@ func encodeGoogleTools(tools []ir.ToolDefinition, ctx *ir.ConversionContext) (js
 
 	var result []json.RawMessage
 	if len(funcDecls) > 0 {
-		wrapper, err := json.Marshal(map[string]any{
+		wrapper, err := common.Marshal(map[string]any{
 			"functionDeclarations": funcDecls,
 		})
 		if err != nil {
@@ -1278,19 +1279,19 @@ func encodeGoogleTools(tools []ir.ToolDefinition, ctx *ir.ConversionContext) (js
 	if len(result) == 0 {
 		return nil, nil
 	}
-	return json.Marshal(result)
+	return common.Marshal(result)
 }
 
 func normalizeGoogleNativeToolRaw(raw json.RawMessage) (json.RawMessage, error) {
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &obj); err != nil {
+	if err := common.Unmarshal(raw, &obj); err != nil {
 		return nil, err
 	}
 	out := make(map[string]json.RawMessage, len(obj))
 	for k, v := range obj {
 		out[canonicalGoogleNativeToolKey(k)] = v
 	}
-	return json.Marshal(out)
+	return common.Marshal(out)
 }
 
 func encodeGoogleToolConfig(tc *ir.ToolChoice) *googleToolConfig {
@@ -1498,7 +1499,7 @@ func sanitizeGeminiSchema(raw json.RawMessage) json.RawMessage {
 		return nil
 	}
 	var root map[string]any
-	if err := json.Unmarshal(trimmed, &root); err != nil {
+	if err := common.Unmarshal(trimmed, &root); err != nil {
 		return raw
 	}
 	state := &schemaSanitizeState{
@@ -1506,7 +1507,7 @@ func sanitizeGeminiSchema(raw json.RawMessage) json.RawMessage {
 		visiting: make(map[string]bool),
 	}
 	cleaned := sanitizeSchemaNode(root, state, 0)
-	out, err := json.Marshal(cleaned)
+	out, err := common.Marshal(cleaned)
 	if err != nil {
 		return raw
 	}

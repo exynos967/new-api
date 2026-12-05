@@ -2,12 +2,12 @@ package google
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -24,7 +24,7 @@ func (c *Codec) DecodeStreamEvent(_ string, rawData []byte, ctx *ir.StreamContex
 	}
 
 	var gResp googleResponse
-	if err := json.Unmarshal(trimmed, &gResp); err != nil {
+	if err := common.Unmarshal(trimmed, &gResp); err != nil {
 		return nil, fmt.Errorf("google: decode stream chunk: %w", err)
 	}
 
@@ -504,7 +504,7 @@ func (c *Codec) EncodeStreamEvent(ev ir.StreamEvent, ctx *ir.StreamContext) ([]i
 		if status == "" {
 			status = "INTERNAL"
 		}
-		b, err := json.Marshal(googleResponse{
+		b, err := common.Marshal(googleResponse{
 			Error: &googleError{
 				Code:    code,
 				Message: ev.ErrorMessage,
@@ -774,7 +774,7 @@ func buildStreamChunkFrame(ctx *ir.StreamContext, choiceIdx int, parts []googleP
 		},
 		UsageMetadata: usage,
 	}
-	data, err := json.Marshal(chunk)
+	data, err := common.Marshal(chunk)
 	if err != nil {
 		return ir.SSEFrame{}, err
 	}

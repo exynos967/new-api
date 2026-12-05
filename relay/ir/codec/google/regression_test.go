@@ -1,10 +1,10 @@
 package google
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relay/ir"
 )
 
@@ -69,13 +69,13 @@ func TestSanitizeGeminiSchemaEdgeCasesAndDAGCap(t *testing.T) {
 		},
 	}
 
-	rawSchema, err := json.Marshal(schema)
+	rawSchema, err := common.Marshal(schema)
 	if err != nil {
 		t.Fatalf("marshal schema: %v", err)
 	}
 	cleanedRaw := sanitizeGeminiSchema(rawSchema)
 	var cleaned map[string]any
-	if err := json.Unmarshal(cleanedRaw, &cleaned); err != nil {
+	if err := common.Unmarshal(cleanedRaw, &cleaned); err != nil {
 		t.Fatalf("unmarshal cleaned schema: %v", err)
 	}
 	props := cleaned["properties"].(map[string]any)
@@ -130,7 +130,7 @@ func TestSanitizeGeminiSchemaEdgeCasesAndDAGCap(t *testing.T) {
 		}
 		prev = name
 	}
-	dagRaw, _ := json.Marshal(map[string]any{
+	dagRaw, _ := common.Marshal(map[string]any{
 		"$defs": defs,
 		"$ref":  "#/$defs/" + prev,
 	})
@@ -188,7 +188,7 @@ func TestIncludeThoughtsFalseNotDisabledAndValidatedToolChoiceAndUserFirstConten
 		t.Fatalf("EncodeRequest tools error: %v", err)
 	}
 	var wire map[string]any
-	_ = json.Unmarshal(encTools, &wire)
+	_ = common.Unmarshal(encTools, &wire)
 	contents := wire["contents"].([]any)
 	if contents[0].(map[string]any)["role"] != "user" {
 		t.Fatalf("expected contents normalized to start with user role, got: %+v", contents)
@@ -288,7 +288,7 @@ func TestDecodeGoogleUppercaseSchemaTypesNormalizedToJSONSchema(t *testing.T) {
 		t.Fatalf("expected json_schema ResponseFormat, got %+v", req.ResponseFormat)
 	}
 	var respSchema map[string]any
-	if err := json.Unmarshal(req.ResponseFormat.Schema, &respSchema); err != nil {
+	if err := common.Unmarshal(req.ResponseFormat.Schema, &respSchema); err != nil {
 		t.Fatalf("unmarshal response schema: %v", err)
 	}
 	if respSchema["type"] != "object" {
@@ -307,7 +307,7 @@ func TestDecodeGoogleUppercaseSchemaTypesNormalizedToJSONSchema(t *testing.T) {
 		t.Fatalf("expected 1 tool, got %d", len(req.Tools))
 	}
 	var toolSchema map[string]any
-	if err := json.Unmarshal(req.Tools[0].Parameters, &toolSchema); err != nil {
+	if err := common.Unmarshal(req.Tools[0].Parameters, &toolSchema); err != nil {
 		t.Fatalf("unmarshal tool parameters: %v", err)
 	}
 	if toolSchema["type"] != "object" {
