@@ -65,10 +65,12 @@ const EditTagModal = (props) => {
   const [groupOptions, setGroupOptions] = useState([]);
   const [customModel, setCustomModel] = useState('');
   const [modelSearchValue, setModelSearchValue] = useState('');
+  const [clearModelPrefix, setClearModelPrefix] = useState(false);
   const originInputs = {
     tag: '',
     new_tag: null,
     model_mapping: null,
+    model_prefix: '',
     groups: [],
     models: [],
     param_override: null,
@@ -207,6 +209,14 @@ const EditTagModal = (props) => {
       }
       data.model_mapping = formVals.model_mapping;
     }
+    if (clearModelPrefix) {
+      data.model_prefix = '';
+    } else if (
+      typeof formVals.model_prefix === 'string' &&
+      formVals.model_prefix.trim() !== ''
+    ) {
+      data.model_prefix = formVals.model_prefix.trim();
+    }
     if (formVals.groups && formVals.groups.length > 0) {
       data.groups = formVals.groups.join(',');
     }
@@ -250,6 +260,7 @@ const EditTagModal = (props) => {
     data.new_tag = formVals.new_tag;
     if (
       data.model_mapping === undefined &&
+      data.model_prefix === undefined &&
       data.groups === undefined &&
       data.models === undefined &&
       data.new_tag === undefined &&
@@ -313,6 +324,7 @@ const EditTagModal = (props) => {
     fetchGroups().then();
     fetchTagModels().then();
     setModelSearchValue('');
+    setClearModelPrefix(false);
     if (formApiRef.current) {
       formApiRef.current.setValues({
         ...getInitValues(),
@@ -511,6 +523,47 @@ const EditTagModal = (props) => {
                       >
                         {t('填入')}
                       </Button>
+                    }
+                  />
+
+                  <Form.Input
+                    field='model_prefix'
+                    label={t('模型前缀')}
+                    placeholder={
+                      clearModelPrefix
+                        ? t('已标记为清空该标签下所有渠道的模型前缀')
+                        : t(
+                            '此项可选，统一设置该标签下所有渠道的模型前缀，留空则不更改',
+                          )
+                    }
+                    showClear
+                    onChange={(value) => {
+                      if (value && clearModelPrefix) {
+                        setClearModelPrefix(false);
+                      }
+                      handleInputChange('model_prefix', value);
+                    }}
+                    extraText={
+                      <Space>
+                        <Text
+                          className='!text-semi-color-primary cursor-pointer'
+                          onClick={() => {
+                            setClearModelPrefix(true);
+                            handleInputChange('model_prefix', '');
+                          }}
+                        >
+                          {t('清空前缀')}
+                        </Text>
+                        <Text
+                          className='!text-semi-color-primary cursor-pointer'
+                          onClick={() => {
+                            setClearModelPrefix(false);
+                            handleInputChange('model_prefix', '');
+                          }}
+                        >
+                          {t('不更改')}
+                        </Text>
+                      </Space>
                     }
                   />
 

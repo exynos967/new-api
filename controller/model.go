@@ -270,7 +270,25 @@ func EnabledListModels(c *gin.Context) {
 
 func RetrieveModel(c *gin.Context, modelType int) {
 	modelId := c.Param("model")
-	if aiModel, ok := openAIModelsMap[modelId]; ok {
+	aiModel, ok := openAIModelsMap[modelId]
+	if !ok {
+		if baseModel := model.ResolvePrefixedBaseModel(modelId); baseModel != "" {
+			if baseInfo, found := openAIModelsMap[baseModel]; found {
+				aiModel = baseInfo
+				aiModel.Id = modelId
+				ok = true
+			} else {
+				aiModel = dto.OpenAIModels{
+					Id:      modelId,
+					Object:  "model",
+					Created: 1626777600,
+					OwnedBy: "custom",
+				}
+				ok = true
+			}
+		}
+	}
+	if ok {
 		switch modelType {
 		case constant.ChannelTypeAnthropic:
 			c.JSON(200, dto.AnthropicModel{

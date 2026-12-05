@@ -418,6 +418,11 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 			}
 		}
 	}
+	if prefix := channel.GetModelPrefix(); prefix != "" && !common.StringsContains(channel.GetModels(), testModel) && strings.HasPrefix(testModel, prefix) {
+		if stripped := strings.TrimPrefix(testModel, prefix); stripped != "" {
+			testModel = stripped
+		}
+	}
 
 	if explicitEndpoint {
 		var err error
@@ -509,7 +514,7 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 	group, _ := model.GetUserGroup(1, false)
 	c.Set("group", group)
 
-	newAPIError := middleware.SetupContextForSelectedChannel(c, channel, testModel)
+	newAPIError := middleware.SetupContextForSelectedChannel(c, channel, channel.ApplyModelPrefix(testModel))
 	if newAPIError != nil {
 		return testResult{
 			context:     c,
@@ -586,6 +591,9 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 	}
 
 	request := buildTestRequest(testModel, endpointType, channel, isStream)
+	if channel.GetModelPrefix() != "" && request != nil && testModel != "" {
+		request.SetModelName(channel.ApplyModelPrefix(testModel))
+	}
 
 	info, err := relaycommon.GenRelayInfo(c, relayFormat, request, nil)
 

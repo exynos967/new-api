@@ -66,6 +66,8 @@ export const useChannelsData = () => {
   const [enableTagMode, setEnableTagMode] = useState(false);
   const [showBatchSetTag, setShowBatchSetTag] = useState(false);
   const [batchSetTagValue, setBatchSetTagValue] = useState('');
+  const [showBatchSetPrefix, setShowBatchSetPrefix] = useState(false);
+  const [batchSetPrefixValue, setBatchSetPrefixValue] = useState('');
   const [showDeleteChannelRange, setShowDeleteChannelRange] = useState(false);
   const [showDeleteChannelName, setShowDeleteChannelName] = useState(false);
   const [channelDeletionLoading, setChannelDeletionLoading] = useState(false);
@@ -706,6 +708,32 @@ export const useChannelsData = () => {
     }
   };
 
+  const batchSetChannelPrefix = async () => {
+    if (selectedChannels.length === 0) {
+      showError(t('请先选择要设置前缀的渠道！'));
+      return;
+    }
+    const ids = selectedChannels.map((channel) => channel.id);
+    const trimmedPrefix = (batchSetPrefixValue || '').trim();
+    const res = await API.post('/api/channel/batch/prefix', {
+      ids: ids,
+      model_prefix: trimmedPrefix,
+    });
+    if (res.data.success) {
+      showSuccess(
+        (trimmedPrefix
+          ? t('已为 ${count} 个渠道设置模型前缀！')
+          : t('已清空 ${count} 个渠道的模型前缀！')
+        ).replace('${count}', res.data.data),
+      );
+      await refresh();
+      setShowBatchSetPrefix(false);
+      setBatchSetPrefixValue('');
+    } else {
+      showError(res.data.message);
+    }
+  };
+
   const batchDeleteChannels = async () => {
     if (selectedChannels.length === 0) {
       showError(t('请先选择要删除的通道！'));
@@ -1270,6 +1298,10 @@ export const useChannelsData = () => {
     setShowBatchSetTag,
     batchSetTagValue,
     setBatchSetTagValue,
+    showBatchSetPrefix,
+    setShowBatchSetPrefix,
+    batchSetPrefixValue,
+    setBatchSetPrefixValue,
     showDeleteChannelRange,
     setShowDeleteChannelRange,
     deleteChannelRangeLoading: channelDeletionLoading,
@@ -1344,6 +1376,7 @@ export const useChannelsData = () => {
     closeEdit,
     handleRow,
     batchSetChannelTag,
+    batchSetChannelPrefix,
     batchDeleteChannels,
     testAllChannels,
     deleteAllDisabledChannels,

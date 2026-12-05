@@ -114,10 +114,22 @@ func updatePricing() {
 		common.SysLog(fmt.Sprintf("GetAllEnableAbilityWithChannels error: %v", err))
 		return
 	}
+	baseModelMap := make(map[string]string)
+	for _, ability := range enableAbilities {
+		prefix := strings.TrimSpace(ability.ModelPrefix)
+		if prefix != "" && strings.HasPrefix(ability.Model, prefix) {
+			if base := strings.TrimPrefix(ability.Model, prefix); base != "" && base != ability.Model {
+				if _, exists := baseModelMap[ability.Model]; !exists {
+					baseModelMap[ability.Model] = base
+				}
+			}
+		}
+	}
 	// 预加载模型元数据与供应商一次，避免循环查询
 	var allMeta []Model
 	_ = DB.Find(&allMeta).Error
 	metaMap := make(map[string]*Model)
+	exactMetaMap := make(map[string]*Model)
 	prefixList := make([]*Model, 0)
 	suffixList := make([]*Model, 0)
 	containsList := make([]*Model, 0)
@@ -125,6 +137,7 @@ func updatePricing() {
 		m := &allMeta[i]
 		if m.NameRule == NameRuleExact {
 			metaMap[m.ModelName] = m
+			exactMetaMap[m.ModelName] = m
 		} else {
 			switch m.NameRule {
 			case NameRulePrefix:
@@ -162,6 +175,43 @@ func updatePricing() {
 				if _, exists := metaMap[pricingModel.Model]; !exists {
 					metaMap[pricingModel.Model] = m
 				}
+			}
+		}
+	}
+	// 对带渠道前缀且未单独配置元数据的模型，回退继承基础模型的元数据规则
+	for prefixedModel, baseModel := range baseModelMap {
+		if _, exists := metaMap[prefixedModel]; exists {
+			continue
+		}
+		if m, exists := exactMetaMap[baseModel]; exists {
+			metaMap[prefixedModel] = m
+			continue
+		}
+		matched := false
+		for _, m := range prefixList {
+			if strings.HasPrefix(baseModel, m.ModelName) {
+				metaMap[prefixedModel] = m
+				matched = true
+				break
+			}
+		}
+		if matched {
+			continue
+		}
+		for _, m := range suffixList {
+			if strings.HasSuffix(baseModel, m.ModelName) {
+				metaMap[prefixedModel] = m
+				matched = true
+				break
+			}
+		}
+		if matched {
+			continue
+		}
+		for _, m := range containsList {
+			if strings.Contains(baseModel, m.ModelName) {
+				metaMap[prefixedModel] = m
+				break
 			}
 		}
 	}
@@ -205,7 +255,11 @@ func updatePricing() {
 	// 先根据已有能力填充原生端点
 	for _, ability := range enableAbilities {
 		endpoints := modelSupportEndpointsStr[ability.Model]
-		channelTypes := common.GetEndpointTypesByChannelType(ability.ChannelType, ability.Model)
+		endpointModel := ability.Model
+		if base, ok := baseModelMap[ability.Model]; ok {
+			endpointModel = base
+		}
+		channelTypes := common.GetEndpointTypesByChannelType(ability.ChannelType, endpointModel)
 		for _, channelType := range channelTypes {
 			if !common.StringsContains(endpoints, string(channelType)) {
 				endpoints = append(endpoints, string(channelType))
@@ -304,35 +358,69 @@ func updatePricing() {
 			pricing.Tags = meta.Tags
 			pricing.VendorID = meta.VendorID
 		}
-		modelPrice, findPrice := ratio_setting.GetModelPrice(model, false)
+		billingModel := model
+		hasExactPrice := false
+		if _, ok := ratio_setting.GetModelPrice(model, false); ok {
+			hasExactPrice = true
+		}
+		hasExactTiered := billing_setting.GetBillingMode(model) == "tiered_expr"
+		if hasExactTiered {
+			if expr, ok := billing_setting.GetBillingExpr(model); !ok || strings.TrimSpace(expr) == "" {
+				hasExactTiered = false
+			}
+		}
+		if !hasExactPrice && !ratio_setting.ContainsModelRatio(model) && !hasExactTiered {
+			if base, ok := baseModelMap[model]; ok {
+				billingModel = base
+			}
+		}
+		modelPrice, findPrice := ratio_setting.GetModelPrice(billingModel, false)
 		if findPrice {
 			pricing.ModelPrice = modelPrice
 			pricing.QuotaType = 1
 		} else {
-			modelRatio, _, _ := ratio_setting.GetModelRatio(model)
+			modelRatio, _, _ := ratio_setting.GetModelRatio(billingModel)
 			pricing.ModelRatio = modelRatio
-			pricing.CompletionRatio = ratio_setting.GetCompletionRatio(model)
+			pricing.CompletionRatio = ratio_setting.GetCompletionRatio(billingModel)
 			pricing.QuotaType = 0
 		}
 		if cacheRatio, ok := ratio_setting.GetCacheRatio(model); ok {
 			pricing.CacheRatio = &cacheRatio
+		} else if billingModel != model {
+			if cacheRatio, ok := ratio_setting.GetCacheRatio(billingModel); ok {
+				pricing.CacheRatio = &cacheRatio
+			}
 		}
 		if createCacheRatio, ok := ratio_setting.GetCreateCacheRatio(model); ok {
 			pricing.CreateCacheRatio = &createCacheRatio
+		} else if billingModel != model {
+			if createCacheRatio, ok := ratio_setting.GetCreateCacheRatio(billingModel); ok {
+				pricing.CreateCacheRatio = &createCacheRatio
+			}
 		}
 		if imageRatio, ok := ratio_setting.GetImageRatio(model); ok {
 			pricing.ImageRatio = &imageRatio
+		} else if billingModel != model {
+			if imageRatio, ok := ratio_setting.GetImageRatio(billingModel); ok {
+				pricing.ImageRatio = &imageRatio
+			}
 		}
 		if ratio_setting.ContainsAudioRatio(model) {
 			audioRatio := ratio_setting.GetAudioRatio(model)
+			pricing.AudioRatio = &audioRatio
+		} else if billingModel != model && ratio_setting.ContainsAudioRatio(billingModel) {
+			audioRatio := ratio_setting.GetAudioRatio(billingModel)
 			pricing.AudioRatio = &audioRatio
 		}
 		if ratio_setting.ContainsAudioCompletionRatio(model) {
 			audioCompletionRatio := ratio_setting.GetAudioCompletionRatio(model)
 			pricing.AudioCompletionRatio = &audioCompletionRatio
+		} else if billingModel != model && ratio_setting.ContainsAudioCompletionRatio(billingModel) {
+			audioCompletionRatio := ratio_setting.GetAudioCompletionRatio(billingModel)
+			pricing.AudioCompletionRatio = &audioCompletionRatio
 		}
-		if billingMode := billing_setting.GetBillingMode(model); billingMode == "tiered_expr" {
-			if expr, ok := billing_setting.GetBillingExpr(model); ok && strings.TrimSpace(expr) != "" {
+		if billingMode := billing_setting.GetBillingMode(billingModel); billingMode == "tiered_expr" {
+			if expr, ok := billing_setting.GetBillingExpr(billingModel); ok && strings.TrimSpace(expr) != "" {
 				pricing.BillingMode = billingMode
 				pricing.BillingExpr = expr
 			}

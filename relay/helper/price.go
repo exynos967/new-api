@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
@@ -64,14 +65,70 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) types.
 	return groupRatioInfo
 }
 
+func hasDirectModelBillingConfig(modelName string) bool {
+	if modelName == "" {
+		return false
+	}
+	if _, ok := ratio_setting.GetModelPrice(modelName, false); ok {
+		return true
+	}
+	if ratio_setting.ContainsModelRatio(modelName) {
+		return true
+	}
+	if billing_setting.GetBillingMode(modelName) != billing_setting.BillingModeTieredExpr {
+		return false
+	}
+	expr, ok := billing_setting.GetBillingExpr(modelName)
+	return ok && strings.TrimSpace(expr) != ""
+}
+
+func resolveCandidateBaseModel(c *gin.Context, modelName string) string {
+	if c != nil {
+		if prefix := strings.TrimSpace(c.GetString(string(constant.ContextKeyChannelModelPrefix))); prefix != "" && strings.HasPrefix(modelName, prefix) {
+			if stripped := strings.TrimPrefix(modelName, prefix); stripped != "" {
+				return stripped
+			}
+		}
+	}
+	return model.ResolvePrefixedBaseModel(modelName)
+}
+
+func resolveEffectiveBillingModel(c *gin.Context, modelName string) string {
+	if hasDirectModelBillingConfig(modelName) {
+		return modelName
+	}
+	if base := resolveCandidateBaseModel(c, modelName); base != "" && base != modelName {
+		if hasDirectModelBillingConfig(base) {
+			return base
+		}
+		if _, ok := ratio_setting.GetDefaultModelPriceMap()[base]; ok {
+			return base
+		}
+	}
+	return modelName
+}
+
+// HasAudioRatioConfig checks whether audio input or output ratio is configured on modelName or its unprefixed base model.
+func HasAudioRatioConfig(c *gin.Context, modelName string) bool {
+	if ratio_setting.ContainsAudioRatio(modelName) || ratio_setting.ContainsAudioCompletionRatio(modelName) {
+		return true
+	}
+	if base := resolveCandidateBaseModel(c, modelName); base != "" && base != modelName {
+		return ratio_setting.ContainsAudioRatio(base) || ratio_setting.ContainsAudioCompletionRatio(base)
+	}
+	return false
+}
+
 func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens int, meta *types.TokenCountMeta) (types.PriceData, error) {
-	modelPrice, usePrice := ratio_setting.GetModelPrice(info.GetBillingModelName(), false)
+	rawBillingModel := info.GetBillingModelName()
+	billingModel := resolveEffectiveBillingModel(c, rawBillingModel)
+	modelPrice, usePrice := ratio_setting.GetModelPrice(billingModel, false)
 
 	groupRatioInfo := HandleGroupRatio(c, info)
 
 	// Check if this model uses tiered_expr billing
-	if billing_setting.GetBillingMode(info.GetBillingModelName()) == billing_setting.BillingModeTieredExpr {
-		return modelPriceHelperTiered(c, info, promptTokens, meta, groupRatioInfo)
+	if billing_setting.GetBillingMode(billingModel) == billing_setting.BillingModeTieredExpr {
+		return modelPriceHelperTiered(c, info, billingModel, promptTokens, meta, groupRatioInfo)
 	}
 
 	var preConsumedQuota int
@@ -92,7 +149,7 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 		}
 		var success bool
 		var matchName string
-		modelRatio, success, matchName = ratio_setting.GetModelRatio(info.GetBillingModelName())
+		modelRatio, success, matchName = ratio_setting.GetModelRatio(billingModel)
 		if !success {
 			acceptUnsetRatio := false
 			if info.UserSetting.AcceptUnsetRatioModel {
@@ -102,15 +159,35 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 				return types.PriceData{}, modelPriceNotConfiguredError(matchName, info.UserId)
 			}
 		}
-		completionRatio = ratio_setting.GetCompletionRatio(info.GetBillingModelName())
-		cacheRatio, _ = ratio_setting.GetCacheRatio(info.GetBillingModelName())
-		cacheCreationRatio, _ = ratio_setting.GetCreateCacheRatio(info.GetBillingModelName())
+		completionRatio = ratio_setting.GetCompletionRatio(billingModel)
+		if cr, ok := ratio_setting.GetCacheRatio(rawBillingModel); ok {
+			cacheRatio = cr
+		} else {
+			cacheRatio, _ = ratio_setting.GetCacheRatio(billingModel)
+		}
+		if ccr, ok := ratio_setting.GetCreateCacheRatio(rawBillingModel); ok {
+			cacheCreationRatio = ccr
+		} else {
+			cacheCreationRatio, _ = ratio_setting.GetCreateCacheRatio(billingModel)
+		}
 		cacheCreationRatio5m = cacheCreationRatio
 		// 固定1h和5min缓存写入价格的比例
 		cacheCreationRatio1h = cacheCreationRatio * claudeCacheCreation1hMultiplier
-		imageRatio, _ = ratio_setting.GetImageRatio(info.GetBillingModelName())
-		audioRatio = ratio_setting.GetAudioRatio(info.GetBillingModelName())
-		audioCompletionRatio = ratio_setting.GetAudioCompletionRatio(info.GetBillingModelName())
+		if ir, ok := ratio_setting.GetImageRatio(rawBillingModel); ok {
+			imageRatio = ir
+		} else {
+			imageRatio, _ = ratio_setting.GetImageRatio(billingModel)
+		}
+		if ratio_setting.ContainsAudioRatio(rawBillingModel) {
+			audioRatio = ratio_setting.GetAudioRatio(rawBillingModel)
+		} else {
+			audioRatio = ratio_setting.GetAudioRatio(billingModel)
+		}
+		if ratio_setting.ContainsAudioCompletionRatio(rawBillingModel) {
+			audioCompletionRatio = ratio_setting.GetAudioCompletionRatio(rawBillingModel)
+		} else {
+			audioCompletionRatio = ratio_setting.GetAudioCompletionRatio(billingModel)
+		}
 		ratio := modelRatio * groupRatioInfo.GroupRatio
 		preConsumedQuota = int(float64(preConsumedTokens) * ratio)
 	} else {
@@ -167,19 +244,20 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 func ModelPriceHelperPerCall(c *gin.Context, info *relaycommon.RelayInfo) (types.PriceData, error) {
 	groupRatioInfo := HandleGroupRatio(c, info)
 
-	modelPrice, success := ratio_setting.GetModelPrice(info.GetBillingModelName(), true)
+	billingModel := resolveEffectiveBillingModel(c, info.GetBillingModelName())
+	modelPrice, success := ratio_setting.GetModelPrice(billingModel, true)
 	usePrice := success
 	var modelRatio float64
 
 	if !success {
-		defaultPrice, ok := ratio_setting.GetDefaultModelPriceMap()[info.GetBillingModelName()]
+		defaultPrice, ok := ratio_setting.GetDefaultModelPriceMap()[billingModel]
 		if ok {
 			modelPrice = defaultPrice
 			usePrice = true
 		} else {
 			var ratioSuccess bool
 			var matchName string
-			modelRatio, ratioSuccess, matchName = ratio_setting.GetModelRatio(info.GetBillingModelName())
+			modelRatio, ratioSuccess, matchName = ratio_setting.GetModelRatio(billingModel)
 			acceptUnsetRatio := false
 			if info.UserSetting.AcceptUnsetRatioModel {
 				acceptUnsetRatio = true
@@ -225,21 +303,17 @@ func ModelPriceHelperPerCall(c *gin.Context, info *relaycommon.RelayInfo) (types
 }
 
 func HasModelBillingConfig(modelName string) bool {
-	if _, ok := ratio_setting.GetModelPrice(modelName, false); ok {
+	if hasDirectModelBillingConfig(modelName) {
 		return true
 	}
-	if _, ok, _ := ratio_setting.GetModelRatio(modelName); ok {
-		return true
+	if base := model.ResolvePrefixedBaseModel(modelName); base != "" && base != modelName {
+		return hasDirectModelBillingConfig(base)
 	}
-	if billing_setting.GetBillingMode(modelName) != billing_setting.BillingModeTieredExpr {
-		return false
-	}
-	expr, ok := billing_setting.GetBillingExpr(modelName)
-	return ok && strings.TrimSpace(expr) != ""
+	return false
 }
 
-func modelPriceHelperTiered(c *gin.Context, info *relaycommon.RelayInfo, promptTokens int, meta *types.TokenCountMeta, groupRatioInfo types.GroupRatioInfo) (types.PriceData, error) {
-	exprStr, ok := billing_setting.GetBillingExpr(info.GetBillingModelName())
+func modelPriceHelperTiered(c *gin.Context, info *relaycommon.RelayInfo, billingModel string, promptTokens int, meta *types.TokenCountMeta, groupRatioInfo types.GroupRatioInfo) (types.PriceData, error) {
+	exprStr, ok := billing_setting.GetBillingExpr(billingModel)
 	if !ok {
 		return types.PriceData{}, fmt.Errorf("model %s is configured as tiered_expr but has no billing expression", info.GetBillingModelName())
 	}

@@ -34,6 +34,7 @@ const ChannelsActions = ({
   setShowDeleteChannelRange,
   setShowDeleteChannelName,
   setShowBatchSetTag,
+  setShowBatchSetPrefix,
   testAllChannels,
   fixChannelsAbilities,
   updateAllChannelsBalance,
@@ -92,6 +93,16 @@ const ChannelsActions = ({
             className='w-full md:w-auto'
           >
             {t('批量设置标签')}
+          </Button>
+
+          <Button
+            size='small'
+            disabled={!enableBatchDelete}
+            type='tertiary'
+            onClick={() => setShowBatchSetPrefix(true)}
+            className='w-full md:w-auto'
+          >
+            {t('批量设置前缀')}
           </Button>
 
           <Dropdown

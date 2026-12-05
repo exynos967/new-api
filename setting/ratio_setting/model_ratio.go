@@ -710,6 +710,18 @@ func GetAudioCompletionRatio(name string) float64 {
 	return 1
 }
 
+func ContainsModelRatio(name string) bool {
+	name = FormatMatchingModelName(name)
+	if _, ok := modelRatioMap.Get(name); ok {
+		return true
+	}
+	if strings.HasSuffix(name, CompactModelSuffix) {
+		_, ok := modelRatioMap.Get(CompactWildcardModelKey)
+		return ok
+	}
+	return false
+}
+
 func ContainsAudioRatio(name string) bool {
 	name = FormatMatchingModelName(name)
 	_, ok := audioRatioMap.Get(name)

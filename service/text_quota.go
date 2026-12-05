@@ -96,6 +96,17 @@ func textQuotaInputTokensTotal(relayInfo *relaycommon.RelayInfo, usage *dto.Usag
 	return input
 }
 
+func resolveQuotaBaseModel(ctx *gin.Context, modelName string) string {
+	if ctx != nil {
+		if prefix := strings.TrimSpace(ctx.GetString(string(constant.ContextKeyChannelModelPrefix))); prefix != "" && strings.HasPrefix(modelName, prefix) {
+			if stripped := strings.TrimPrefix(modelName, prefix); stripped != "" {
+				return stripped
+			}
+		}
+	}
+	return model.ResolvePrefixedBaseModel(modelName)
+}
+
 func calculateTextToolCallSurcharge(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, summary *textQuotaSummary) decimal.Decimal {
 	dGroupRatio := decimal.NewFromFloat(summary.GroupRatio)
 	dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
@@ -278,12 +289,16 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 			imageTokensWithRatio = dImageTokens.Mul(dImageRatio)
 		}
 
+		baseAudioModel := resolveQuotaBaseModel(ctx, summary.ModelName)
 		if !dAudioTokens.IsZero() {
-			configuredAudio := ratio_setting.ContainsAudioRatio(summary.ModelName)
+			configuredAudio := ratio_setting.ContainsAudioRatio(summary.ModelName) || (baseAudioModel != "" && ratio_setting.ContainsAudioRatio(baseAudioModel))
 			if configuredAudio {
 				summary.AudioInputPrice = summary.ModelRatio * 2 * relayInfo.PriceData.AudioRatio
 			} else {
 				summary.AudioInputPrice = operation_setting.GetGeminiInputAudioPricePerMillionTokens(summary.ModelName)
+				if summary.AudioInputPrice == 0 && baseAudioModel != "" {
+					summary.AudioInputPrice = operation_setting.GetGeminiInputAudioPricePerMillionTokens(baseAudioModel)
+				}
 			}
 			if configuredAudio || summary.AudioInputPrice > 0 {
 				summary.AudioInputSeparate = true
@@ -298,7 +313,7 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 		baseTokens = decimal.Max(decimal.Zero, baseTokens)
 		promptQuota := baseTokens.Add(cachedTokensWithRatio).Add(imageTokensWithRatio).Add(cachedCreationTokensWithRatio)
 		completionQuota := dCompletionTokens.Mul(dCompletionRatio)
-		if ratio_setting.ContainsAudioCompletionRatio(summary.ModelName) {
+		if ratio_setting.ContainsAudioCompletionRatio(summary.ModelName) || (baseAudioModel != "" && ratio_setting.ContainsAudioCompletionRatio(baseAudioModel)) {
 			summary.AudioOutputTokens = usage.CompletionTokenDetails.AudioTokens
 			summary.AudioOutputPrice = summary.ModelRatio * 2 * relayInfo.PriceData.AudioRatio * relayInfo.PriceData.AudioCompletionRatio
 			audioOutputTokens := decimal.NewFromInt(int64(usage.CompletionTokenDetails.AudioTokens))

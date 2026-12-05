@@ -624,6 +624,7 @@ func FixChannelsAbilities(c *gin.Context) {
 			"fails":   fails,
 		},
 	})
+	model.InvalidatePricingCache()
 }
 
 func SearchChannels(c *gin.Context) {
@@ -869,6 +870,13 @@ func validateChannel(channel *model.Channel, isAdd bool) error {
 	if channel.DailySuccessLimit < 0 {
 		return fmt.Errorf("每日成功次数限额不能小于 0")
 	}
+	if channel.ModelPrefix != nil {
+		trimmedPrefix := strings.TrimSpace(*channel.ModelPrefix)
+		if len(trimmedPrefix) > 64 {
+			return fmt.Errorf("模型前缀长度不能超过 64 个字符")
+		}
+		channel.ModelPrefix = common.GetPointer[string](trimmedPrefix)
+	}
 
 	// 如果是添加操作，检查 channel 和 key 是否为空
 	if isAdd {
@@ -878,7 +886,7 @@ func validateChannel(channel *model.Channel, isAdd bool) error {
 
 		// 检查模型名称长度是否超过 255
 		for _, m := range channel.GetModels() {
-			if len(m) > 255 {
+			if len(m) > 255 || len(channel.ApplyModelPrefix(m)) > 255 {
 				return fmt.Errorf("模型名称过长: %s", m)
 			}
 		}
@@ -1180,6 +1188,8 @@ func AddChannel(c *gin.Context) {
 			syncClineModelsAfterSave(&channels[i])
 		}
 	}
+	model.InitChannelCache()
+	model.InvalidatePricingCache()
 	service.ResetProxyClientCache()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1197,6 +1207,7 @@ func DeleteChannel(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	model.InvalidatePricingCache()
 	service.ResetChannelRPMState(id)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1212,6 +1223,7 @@ func DeleteDisabledChannel(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	model.InvalidatePricingCache()
 	service.ResetChannelRPMStates(channelIds)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1227,6 +1239,7 @@ type ChannelTag struct {
 	Priority       *int64  `json:"priority"`
 	Weight         *uint   `json:"weight"`
 	ModelMapping   *string `json:"model_mapping"`
+	ModelPrefix    *string `json:"model_prefix"`
 	Models         *string `json:"models"`
 	Groups         *string `json:"groups"`
 	ParamOverride  *string `json:"param_override"`
@@ -1249,6 +1262,7 @@ func DisableTagChannels(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	model.InvalidatePricingCache()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -1272,6 +1286,7 @@ func EnableTagChannels(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	model.InvalidatePricingCache()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -1318,12 +1333,24 @@ func EditTagChannels(c *gin.Context) {
 		}
 		channelTag.HeaderOverride = common.GetPointer[string](trimmed)
 	}
-	err = model.EditChannelByTag(channelTag.Tag, channelTag.NewTag, channelTag.ModelMapping, channelTag.Models, channelTag.Groups, channelTag.Priority, channelTag.Weight, channelTag.ParamOverride, channelTag.HeaderOverride)
+	if channelTag.ModelPrefix != nil {
+		trimmed := strings.TrimSpace(*channelTag.ModelPrefix)
+		if len(trimmed) > 64 {
+			c.JSON(http.StatusOK, gin.H{
+				"success": false,
+				"message": "模型前缀长度不能超过 64 个字符",
+			})
+			return
+		}
+		channelTag.ModelPrefix = common.GetPointer[string](trimmed)
+	}
+	err = model.EditChannelByTag(channelTag.Tag, channelTag.NewTag, channelTag.ModelMapping, channelTag.ModelPrefix, channelTag.Models, channelTag.Groups, channelTag.Priority, channelTag.Weight, channelTag.ParamOverride, channelTag.HeaderOverride)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	model.InitChannelCache()
+	model.InvalidatePricingCache()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -1332,8 +1359,9 @@ func EditTagChannels(c *gin.Context) {
 }
 
 type ChannelBatch struct {
-	Ids []int   `json:"ids"`
-	Tag *string `json:"tag"`
+	Ids         []int   `json:"ids"`
+	Tag         *string `json:"tag"`
+	ModelPrefix *string `json:"model_prefix"`
 }
 
 func DeleteChannelBatch(c *gin.Context) {
@@ -1352,6 +1380,7 @@ func DeleteChannelBatch(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	model.InvalidatePricingCache()
 	service.ResetChannelRPMStates(channelBatch.Ids)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1672,6 +1701,7 @@ func UpdateChannel(c *gin.Context) {
 		channel.DailySuccessLimit = requestedDailySuccessLimit
 	}
 	model.InitChannelCache()
+	model.InvalidatePricingCache()
 	service.ResetChannelRPMState(channel.Id)
 	service.ResetProxyClientCache()
 	channel.Key = ""
@@ -1794,6 +1824,37 @@ func BatchSetChannelTag(c *gin.Context) {
 		"data":    len(channelBatch.Ids),
 	})
 	return
+}
+
+func BatchSetChannelPrefix(c *gin.Context) {
+	channelBatch := ChannelBatch{}
+	err := c.ShouldBindJSON(&channelBatch)
+	if err != nil || len(channelBatch.Ids) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "参数错误",
+		})
+		return
+	}
+	if channelBatch.ModelPrefix != nil && len(strings.TrimSpace(*channelBatch.ModelPrefix)) > 64 {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "模型前缀长度不能超过 64 个字符",
+		})
+		return
+	}
+	err = model.BatchSetChannelPrefix(channelBatch.Ids, channelBatch.ModelPrefix)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	model.InitChannelCache()
+	model.InvalidatePricingCache()
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "",
+		"data":    len(channelBatch.Ids),
+	})
 }
 
 func GetTagModels(c *gin.Context) {

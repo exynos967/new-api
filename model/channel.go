@@ -42,6 +42,7 @@ type Channel struct {
 	DailySuccessCount  int     `json:"daily_success_count" gorm:"default:0"`
 	DailySuccessDate   string  `json:"daily_success_date" gorm:"type:varchar(10);default:''"`
 	ModelMapping       *string `json:"model_mapping" gorm:"type:text"`
+	ModelPrefix        *string `json:"model_prefix" gorm:"type:varchar(64);default:''"`
 	//MaxInputTokens     *int    `json:"max_input_tokens" gorm:"default:0"`
 	StatusCodeMapping *string `json:"status_code_mapping" gorm:"type:varchar(1024);default:''"`
 	Priority          *int64  `json:"priority" gorm:"bigint;default:0"`
@@ -516,6 +517,41 @@ func (channel *Channel) GetModelMapping() string {
 	return *channel.ModelMapping
 }
 
+func (channel *Channel) GetModelPrefix() string {
+	if channel == nil || channel.ModelPrefix == nil {
+		return ""
+	}
+	return strings.TrimSpace(*channel.ModelPrefix)
+}
+
+// ApplyModelPrefix prepends the channel's configured model_prefix to modelName when non-empty.
+// Returns modelName unchanged when no prefix is configured.
+func (channel *Channel) ApplyModelPrefix(modelName string) string {
+	modelName = strings.TrimSpace(modelName)
+	if modelName == "" {
+		return ""
+	}
+	prefix := channel.GetModelPrefix()
+	if prefix == "" {
+		return modelName
+	}
+	return prefix + modelName
+}
+
+// StripModelPrefix removes the channel's configured model_prefix from modelName when present
+// and leaves a non-empty base model name.
+func (channel *Channel) StripModelPrefix(modelName string) string {
+	prefix := channel.GetModelPrefix()
+	if prefix == "" || !strings.HasPrefix(modelName, prefix) {
+		return modelName
+	}
+	stripped := strings.TrimPrefix(modelName, prefix)
+	if stripped == "" {
+		return modelName
+	}
+	return stripped
+}
+
 func (channel *Channel) GetStatusCodeMapping() string {
 	if channel.StatusCodeMapping == nil {
 		return ""
@@ -892,7 +928,7 @@ func DisableChannelByTag(tag string) error {
 	return err
 }
 
-func EditChannelByTag(tag string, newTag *string, modelMapping *string, models *string, group *string, priority *int64, weight *uint, paramOverride *string, headerOverride *string) error {
+func EditChannelByTag(tag string, newTag *string, modelMapping *string, modelPrefix *string, models *string, group *string, priority *int64, weight *uint, paramOverride *string, headerOverride *string) error {
 	updateData := Channel{}
 	shouldReCreateAbilities := false
 	updatedTag := tag
@@ -903,6 +939,11 @@ func EditChannelByTag(tag string, newTag *string, modelMapping *string, models *
 	}
 	if modelMapping != nil && *modelMapping != "" {
 		updateData.ModelMapping = modelMapping
+	}
+	if modelPrefix != nil {
+		trimmedPrefix := strings.TrimSpace(*modelPrefix)
+		updateData.ModelPrefix = &trimmedPrefix
+		shouldReCreateAbilities = true
 	}
 	if models != nil && *models != "" {
 		shouldReCreateAbilities = true
@@ -1184,6 +1225,45 @@ func BatchSetChannelTag(ids []int, tag *string) error {
 	}
 
 	// 提交事务
+	return tx.Commit().Error
+}
+
+func BatchSetChannelPrefix(ids []int, prefix *string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	trimmed := ""
+	if prefix != nil {
+		trimmed = strings.TrimSpace(*prefix)
+	}
+	tx := DB.Begin()
+	if tx.Error != nil {
+		return tx.Error
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	if err := tx.Model(&Channel{}).Where("id in (?)", ids).Update("model_prefix", trimmed).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	var channels []*Channel
+	if err := tx.Where("id in (?)", ids).Find(&channels).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	for _, channel := range channels {
+		if err := channel.UpdateAbilities(tx); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+
 	return tx.Commit().Error
 }
 

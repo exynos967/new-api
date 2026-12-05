@@ -211,6 +211,7 @@ const EditChannelModal = (props) => {
     base_url: '',
     other: '',
     model_mapping: '',
+    model_prefix: '',
     model_mapping_full_enabled: false,
     keyword_redirect_enabled: false,
     keyword_redirect_rules: '',
@@ -1010,6 +1011,7 @@ const EditChannelModal = (props) => {
       }
       data.retry_times = data.retry_times ?? null;
       data.daily_success_limit = data.daily_success_limit ?? 0;
+      data.model_prefix = data.model_prefix || '';
       if (data.model_mapping !== '') {
         data.model_mapping = JSON.stringify(
           JSON.parse(data.model_mapping),
@@ -2448,6 +2450,10 @@ const EditChannelModal = (props) => {
       );
     localInputs.models = localInputs.models.join(',');
     localInputs.group = (localInputs.groups || []).join(',');
+    localInputs.model_prefix =
+      typeof localInputs.model_prefix === 'string'
+        ? localInputs.model_prefix.trim()
+        : '';
     if (preserveClineModels) {
       // Background sync may have updated the list while this form was open.
       delete localInputs.models;
@@ -4902,6 +4908,22 @@ const EditChannelModal = (props) => {
                     style={{ width: '100%' }}
                     position='top'
                     onChange={(value) => handleInputChange('groups', value)}
+                  />
+
+                  {/* Model Prefix - Core Config */}
+                  <Form.Input
+                    field='model_prefix'
+                    label={t('模型前缀')}
+                    placeholder={t(
+                      '此项可选，为该渠道的所有模型统一添加名称前缀，例如：cursor-',
+                    )}
+                    showClear
+                    onChange={(value) =>
+                      handleInputChange('model_prefix', value)
+                    }
+                    extraText={t(
+                      '对外暴露与调用时使用带前缀的模型名，请求上游时会自动剥离该前缀',
+                    )}
                   />
 
                   {/* Model Mapping - Core Config */}

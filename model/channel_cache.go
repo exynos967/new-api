@@ -16,6 +16,7 @@ import (
 
 var group2model2channels map[string]map[string][]int // enabled channel
 var channelsIDM map[int]*Channel                     // all channels include disabled
+var prefixedModel2BaseModel map[string]string        // prefixed model -> upstream base model
 var channelSyncLock sync.RWMutex
 
 func InitChannelCache() {
@@ -35,6 +36,7 @@ func InitChannelCache() {
 		groups[ability.Group] = true
 	}
 	newGroup2model2channels := make(map[string]map[string][]int)
+	newPrefixedModel2Base := make(map[string]string)
 	for group := range groups {
 		newGroup2model2channels[group] = make(map[string][]int)
 	}
@@ -42,14 +44,29 @@ func InitChannelCache() {
 		if channel.Status != common.ChannelStatusEnabled {
 			continue // skip disabled channels
 		}
+		prefix := channel.GetModelPrefix()
 		groups := strings.Split(channel.Group, ",")
-		for _, group := range groups {
-			models := strings.Split(channel.Models, ",")
-			for _, model := range models {
-				if _, ok := newGroup2model2channels[group][model]; !ok {
-					newGroup2model2channels[group][model] = make([]int, 0)
+		models := strings.Split(channel.Models, ",")
+		for _, rawModel := range models {
+			effectiveModel := channel.ApplyModelPrefix(rawModel)
+			if effectiveModel == "" {
+				continue
+			}
+			if prefix != "" {
+				if baseModel := strings.TrimSpace(rawModel); baseModel != "" {
+					if _, exists := newPrefixedModel2Base[effectiveModel]; !exists {
+						newPrefixedModel2Base[effectiveModel] = baseModel
+					}
 				}
-				newGroup2model2channels[group][model] = append(newGroup2model2channels[group][model], channel.Id)
+			}
+			for _, group := range groups {
+				if newGroup2model2channels[group] == nil {
+					newGroup2model2channels[group] = make(map[string][]int)
+				}
+				if _, ok := newGroup2model2channels[group][effectiveModel]; !ok {
+					newGroup2model2channels[group][effectiveModel] = make([]int, 0)
+				}
+				newGroup2model2channels[group][effectiveModel] = append(newGroup2model2channels[group][effectiveModel], channel.Id)
 			}
 		}
 	}
@@ -66,6 +83,7 @@ func InitChannelCache() {
 
 	channelSyncLock.Lock()
 	group2model2channels = newGroup2model2channels
+	prefixedModel2BaseModel = newPrefixedModel2Base
 	//channelsIDM = newChannelId2channel
 	for i, channel := range newChannelId2channel {
 		if channel.ChannelInfo.IsMultiKey {
@@ -83,6 +101,58 @@ func InitChannelCache() {
 	channelsIDM = newChannelId2channel
 	channelSyncLock.Unlock()
 	common.SysLog("channels synced from database")
+}
+
+// ResolvePrefixedBaseModel returns the underlying upstream base model name when modelName
+// matches an enabled channel's <model_prefix><base_model>; otherwise returns "".
+func ResolvePrefixedBaseModel(modelName string) string {
+	modelName = strings.TrimSpace(modelName)
+	if modelName == "" {
+		return ""
+	}
+	if common.MemoryCacheEnabled {
+		channelSyncLock.RLock()
+		base := prefixedModel2BaseModel[modelName]
+		channelSyncLock.RUnlock()
+		if base != "" {
+			return base
+		}
+		if normalized := ratio_setting.FormatMatchingModelName(modelName); normalized != modelName {
+			channelSyncLock.RLock()
+			base = prefixedModel2BaseModel[normalized]
+			channelSyncLock.RUnlock()
+			if base != "" {
+				return base
+			}
+		}
+		return ""
+	}
+	if DB == nil {
+		return ""
+	}
+	var channels []Channel
+	if err := DB.Select("models, model_prefix").
+		Where("status = ? AND model_prefix IS NOT NULL AND model_prefix != ''", common.ChannelStatusEnabled).
+		Find(&channels).Error; err != nil {
+		return ""
+	}
+	for i := range channels {
+		ch := &channels[i]
+		prefix := ch.GetModelPrefix()
+		if prefix == "" || !strings.HasPrefix(modelName, prefix) {
+			continue
+		}
+		candidate := strings.TrimPrefix(modelName, prefix)
+		if candidate == "" {
+			continue
+		}
+		for _, raw := range strings.Split(ch.Models, ",") {
+			if strings.TrimSpace(raw) == candidate {
+				return candidate
+			}
+		}
+	}
+	return ""
 }
 
 func SyncChannelCache(frequency int) {

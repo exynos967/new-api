@@ -348,6 +348,11 @@ export const getChannelsColumns = ({
           upstreamUpdateMeta.supported &&
           upstreamUpdateMeta.enabled &&
           (pendingAddCount > 0 || pendingRemoveCount > 0);
+        const modelPrefix =
+          record?.children === undefined &&
+          typeof record?.model_prefix === 'string'
+            ? record.model_prefix.trim()
+            : '';
         const nameNode =
           record.remark && record.remark.trim() !== '' ? (
             <Tooltip
@@ -383,13 +388,24 @@ export const getChannelsColumns = ({
             <span>{text}</span>
           );
 
-        if (!passThroughEnabled && !showUpstreamUpdateTag) {
+        if (!passThroughEnabled && !showUpstreamUpdateTag && !modelPrefix) {
           return nameNode;
         }
 
         return (
           <Space spacing={6} align='center'>
             {nameNode}
+            {modelPrefix && (
+              <Tooltip
+                content={`${t('模型前缀')}: ${modelPrefix}`}
+                trigger='hover'
+                position='topLeft'
+              >
+                <Tag color='cyan' type='light' size='small' shape='circle'>
+                  {modelPrefix}
+                </Tag>
+              </Tooltip>
+            )}
             {passThroughEnabled && (
               <Tooltip
                 content={t(

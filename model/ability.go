@@ -27,7 +27,8 @@ type Ability struct {
 
 type AbilityWithChannel struct {
 	Ability
-	ChannelType int `json:"channel_type"`
+	ChannelType int    `json:"channel_type"`
+	ModelPrefix string `json:"model_prefix,omitempty"`
 }
 
 // GetPlaygroundChannels lists enabled candidates in already authorized groups.
@@ -51,7 +52,7 @@ func GetPlaygroundChannels(groups []string, modelName string) ([]Channel, error)
 func GetAllEnableAbilityWithChannels() ([]AbilityWithChannel, error) {
 	var abilities []AbilityWithChannel
 	err := DB.Table("abilities").
-		Select("abilities.*, channels.type as channel_type").
+		Select("abilities.*, channels.type as channel_type, COALESCE(channels.model_prefix, '') as model_prefix").
 		Joins("left join channels on abilities.channel_id = channels.id").
 		Where("abilities.enabled = ?", true).
 		Scan(&abilities).Error
@@ -225,15 +226,19 @@ func (channel *Channel) AddAbilities(tx *gorm.DB) error {
 	abilitySet := make(map[string]struct{})
 	abilities := make([]Ability, 0, len(models_))
 	for _, model := range models_ {
+		effectiveModel := channel.ApplyModelPrefix(model)
+		if effectiveModel == "" {
+			continue
+		}
 		for _, group := range groups_ {
-			key := group + "|" + model
+			key := group + "|" + effectiveModel
 			if _, exists := abilitySet[key]; exists {
 				continue
 			}
 			abilitySet[key] = struct{}{}
 			ability := Ability{
 				Group:     group,
-				Model:     model,
+				Model:     effectiveModel,
 				ChannelId: channel.Id,
 				Enabled:   channel.Status == common.ChannelStatusEnabled,
 				Priority:  channel.Priority,
@@ -297,15 +302,19 @@ func (channel *Channel) UpdateAbilities(tx *gorm.DB) error {
 	abilitySet := make(map[string]struct{})
 	abilities := make([]Ability, 0, len(models_))
 	for _, model := range models_ {
+		effectiveModel := channel.ApplyModelPrefix(model)
+		if effectiveModel == "" {
+			continue
+		}
 		for _, group := range groups_ {
-			key := group + "|" + model
+			key := group + "|" + effectiveModel
 			if _, exists := abilitySet[key]; exists {
 				continue
 			}
 			abilitySet[key] = struct{}{}
 			ability := Ability{
 				Group:     group,
-				Model:     model,
+				Model:     effectiveModel,
 				ChannelId: channel.Id,
 				Enabled:   channel.Status == common.ChannelStatusEnabled,
 				Priority:  channel.Priority,

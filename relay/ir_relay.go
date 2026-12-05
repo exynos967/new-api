@@ -29,7 +29,6 @@ import (
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
-	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/reasoning"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
@@ -1458,7 +1457,7 @@ func billIRUsage(c *gin.Context, info *relaycommon.RelayInfo, usage *dto.Usage) 
 		usage = &dto.Usage{}
 	}
 	containAudioTokens := usage.CompletionTokenDetails.AudioTokens > 0 || usage.PromptTokensDetails.AudioTokens > 0
-	containsAudioRatios := ratio_setting.ContainsAudioRatio(info.OriginModelName) || ratio_setting.ContainsAudioCompletionRatio(info.OriginModelName)
+	containsAudioRatios := helper.HasAudioRatioConfig(c, info.OriginModelName)
 	hasNonAudioExtras := usage.PromptTokensDetails.CachedTokens > 0 ||
 		usage.PromptTokensDetails.GetCacheCreationTokens() > 0 ||
 		usage.PromptTokensDetails.ImageTokens > 0 ||

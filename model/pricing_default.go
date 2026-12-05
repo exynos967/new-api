@@ -77,9 +77,15 @@ func initDefaultVendorMapping(metaMap map[string]*Model, vendorMap map[int]*Vend
 			continue
 		}
 
-		// 匹配供应商
+		// 匹配供应商（若存在渠道模型前缀，优先按剥离前缀后的基础模型名识别供应商）
 		vendorID := 0
-		modelLower := strings.ToLower(modelName)
+		matchTarget := modelName
+		if prefix := strings.TrimSpace(ability.ModelPrefix); prefix != "" && strings.HasPrefix(modelName, prefix) {
+			if base := strings.TrimPrefix(modelName, prefix); base != "" {
+				matchTarget = base
+			}
+		}
+		modelLower := strings.ToLower(matchTarget)
 		for pattern, vendorName := range defaultVendorRules {
 			if strings.Contains(modelLower, pattern) {
 				vendorID = getOrCreateVendor(vendorName, vendorMap)

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	basecommon "github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
@@ -35,15 +36,36 @@ func ModelMappedHelper(c *gin.Context, info *common.RelayInfo, request dto.Reque
 		mappingModelName = strings.TrimSuffix(originModelName, ratio_setting.CompactModelSuffix)
 	}
 
-	// map model name
+	var modelMap map[string]string
 	modelMapping := c.GetString("model_mapping")
 	if modelMapping != "" && modelMapping != "{}" {
-		modelMap := make(map[string]string)
+		modelMap = make(map[string]string)
 		err := basecommon.Unmarshal([]byte(modelMapping), &modelMap)
 		if err != nil {
 			return fmt.Errorf("unmarshal_model_mapping_failed")
 		}
+	}
 
+	// Strip channel model_prefix before model_mapping unless model_mapping explicitly keys on the prefixed name.
+	hasDirectMapping := false
+	if len(modelMap) > 0 {
+		if target, exists := modelMap[mappingModelName]; exists && target != "" {
+			hasDirectMapping = true
+		}
+	}
+	if !hasDirectMapping {
+		if modelPrefix := strings.TrimSpace(c.GetString(string(constant.ContextKeyChannelModelPrefix))); modelPrefix != "" && strings.HasPrefix(mappingModelName, modelPrefix) {
+			if stripped := strings.TrimPrefix(mappingModelName, modelPrefix); stripped != "" {
+				mappingModelName = stripped
+				info.UpstreamModelName = stripped
+				info.ModelMappingTargetName = stripped
+				info.IsModelMapped = true
+			}
+		}
+	}
+
+	// map model name
+	if len(modelMap) > 0 {
 		// 支持链式模型重定向，最终使用链尾的模型
 		currentModel := mappingModelName
 		visitedModels := map[string]bool{
