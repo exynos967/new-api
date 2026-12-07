@@ -13,6 +13,8 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relay/helper"
+	"github.com/gin-gonic/gin"
 )
 
 const imageEditMultipartMemoryLimit = 32 << 20
@@ -43,6 +45,76 @@ func shouldApplyImageEditParamOverride(info *relaycommon.RelayInfo) bool {
 		info.RelayMode == relayconstant.RelayModeImagesEdits &&
 		info.ChannelMeta != nil &&
 		len(info.ParamOverride) > 0
+}
+
+func applyImageEditParamOverrideWithPrefix(
+	c *gin.Context,
+	body []byte,
+	contentType string,
+	info *relaycommon.RelayInfo,
+) (*bytes.Buffer, string, error) {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err == nil && strings.EqualFold(mediaType, "multipart/form-data") {
+		if targetModel, ok := helper.ResolvePassThroughPrefixTargetModel(c, info); ok {
+			rebuilt, rebuiltCT, err := rewriteImageEditMultipartModel(body, contentType, info, targetModel)
+			if err != nil {
+				return nil, contentType, err
+			}
+			return applyImageEditMultipartParamOverride(rebuilt.Bytes(), rebuiltCT, info)
+		}
+		return applyImageEditMultipartParamOverride(body, contentType, info)
+	}
+	body, _ = helper.RewritePassThroughJSONModelPrefix(c, info, body)
+	jsonData, err := relaycommon.ApplyParamOverrideWithRelayInfo(body, info)
+	if err != nil {
+		return nil, contentType, err
+	}
+	return bytes.NewBuffer(jsonData), contentType, nil
+}
+
+func rewriteImageEditMultipartModel(
+	body []byte,
+	contentType string,
+	info *relaycommon.RelayInfo,
+	targetModel string,
+) (*bytes.Buffer, string, error) {
+	mediaType, params, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return nil, contentType, fmt.Errorf("parse image edit content type: %w", err)
+	}
+	if !strings.EqualFold(mediaType, "multipart/form-data") {
+		return nil, contentType, fmt.Errorf("expected multipart/form-data, got %s", mediaType)
+	}
+	boundary := params["boundary"]
+	if boundary == "" {
+		return nil, contentType, fmt.Errorf("image edit multipart boundary is missing")
+	}
+	memoryLimit := int64(imageEditMultipartMemoryLimit)
+	if info != nil && info.IsPlayground {
+		memoryLimit = int64(len(body))
+	}
+	form, err := multipart.NewReader(bytes.NewReader(body), boundary).ReadForm(memoryLimit)
+	if err != nil {
+		return nil, contentType, fmt.Errorf("parse image edit multipart body: %w", err)
+	}
+	defer form.RemoveAll()
+
+	if _, exists := form.Value["model"]; exists {
+		form.Value["model"] = []string{targetModel}
+	}
+
+	var rebuilt bytes.Buffer
+	writer := multipart.NewWriter(&rebuilt)
+	if err := writer.SetBoundary(boundary); err != nil {
+		return nil, contentType, fmt.Errorf("preserve image edit multipart boundary: %w", err)
+	}
+	if err := writeImageEditMultipartForm(writer, form); err != nil {
+		return nil, contentType, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, contentType, fmt.Errorf("close rebuilt image edit multipart body: %w", err)
+	}
+	return &rebuilt, contentType, nil
 }
 
 func applyImageEditParamOverride(

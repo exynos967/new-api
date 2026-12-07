@@ -46,13 +46,21 @@ func DecisionsHelper(c *gin.Context, info *relaycommon.RelayInfo) *types.NewAPIE
 	var body []byte
 	var err error
 	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {
-		info.MarkModelMappingBypassed()
 		storage, storageErr := common.GetBodyStorage(c)
 		if storageErr != nil {
 			return types.NewError(storageErr, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 		}
 		body, err = storage.Bytes()
-		// The payload was validated on entry; pass-through preserves it verbatim.
+		if err == nil {
+			if rewritten, ok := helper.RewritePassThroughJSONModelPrefix(c, info, body); ok {
+				body = rewritten
+			} else if _, hasPrefix := helper.ResolvePassThroughPrefixTargetModel(c, info); !hasPrefix {
+				info.MarkModelMappingBypassed()
+			}
+		} else {
+			info.MarkModelMappingBypassed()
+		}
+		// The payload was validated on entry; pass-through preserves it verbatim (except channel model_prefix stripping).
 	} else {
 		body, err = common.Marshal(request)
 		if err == nil {

@@ -128,3 +128,50 @@ func TestModelPriceHelperInheritsBaseModelAndSupportsPrefixedOverride(t *testing
 	require.Equal(t, 6.0, priceDataOverride.ModelRatio)
 	require.Equal(t, 3.0, priceDataOverride.CompletionRatio)
 }
+
+func TestRewritePassThroughJSONModelPrefixPreservesCustomFieldsAndRetryIsolation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	origRaw := []byte(`{"model":"agy-claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}],"custom_ext":{"trace_id":9007199254740993,"beta_flag":true}}`)
+	origCopy := append([]byte(nil), origRaw...)
+
+	t.Run("strips prefix in-place without mutating original slice or big integers", func(t *testing.T) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		common.SetContextKey(c, constant.ContextKeyChannelModelPrefix, "agy-")
+		req := &dto.ClaudeRequest{Model: "agy-claude-sonnet-4-5"}
+		info := &relaycommon.RelayInfo{OriginModelName: "agy-claude-sonnet-4-5"}
+		require.NoError(t, ModelMappedHelper(c, info, req))
+
+		rewritten, ok := RewritePassThroughJSONModelPrefix(c, info, origRaw)
+		require.True(t, ok)
+		require.Equal(t, `{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}],"custom_ext":{"trace_id":9007199254740993,"beta_flag":true}}`, string(rewritten))
+		// Original slice must remain untouched for multi-channel retries.
+		require.Equal(t, string(origCopy), string(origRaw))
+	})
+
+	t.Run("does not inject model field into native Gemini payload without model key", func(t *testing.T) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		common.SetContextKey(c, constant.ContextKeyChannelModelPrefix, "agy-")
+		info := &relaycommon.RelayInfo{OriginModelName: "agy-gemini-2.5-pro"}
+		require.NoError(t, ModelMappedHelper(c, info, nil))
+
+		geminiRaw := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
+		rewritten, ok := RewritePassThroughJSONModelPrefix(c, info, geminiRaw)
+		require.False(t, ok)
+		require.Equal(t, string(geminiRaw), string(rewritten))
+	})
+
+	t.Run("unprefixed channel keeps model_mapping bypassed in passthrough mode", func(t *testing.T) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Set("model_mapping", `{"gpt-4o":"gpt-4o-mini"}`)
+		req := &dto.GeneralOpenAIRequest{Model: "gpt-4o"}
+		info := &relaycommon.RelayInfo{OriginModelName: "gpt-4o"}
+		require.NoError(t, ModelMappedHelper(c, info, req))
+
+		plainRaw := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`)
+		rewritten, ok := RewritePassThroughJSONModelPrefix(c, info, plainRaw)
+		require.False(t, ok)
+		require.Equal(t, string(plainRaw), string(rewritten))
+	})
+}
+

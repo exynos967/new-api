@@ -63,7 +63,10 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	var requestBody io.Reader
 
 	if shouldPassThroughImageRequest(info) {
-		info.MarkModelMappingBypassed()
+		targetModel, hasPrefix := helper.ResolvePassThroughPrefixTargetModel(c, info)
+		if !hasPrefix {
+			info.MarkModelMappingBypassed()
+		}
 		storage, err := common.GetBodyStorage(c)
 		if err != nil {
 			return types.NewErrorWithStatusCode(err, types.ErrorCodeReadRequestBodyFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
@@ -73,6 +76,7 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 			if err != nil {
 				return types.NewError(err, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 			}
+			body, _ = helper.RewritePassThroughJSONModelPrefix(c, info, body)
 			body, err = relaycommon.ApplyParamOverrideWithRelayInfo(body, info)
 			if err != nil {
 				return newAPIErrorFromParamOverride(err)
@@ -83,12 +87,30 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 			if err != nil {
 				return types.NewErrorWithStatusCode(err, types.ErrorCodeReadRequestBodyFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 			}
-			overriddenBody, contentType, err := applyImageEditParamOverride(body, c.Request.Header.Get("Content-Type"), info)
+			overriddenBody, contentType, err := applyImageEditParamOverrideWithPrefix(c, body, c.Request.Header.Get("Content-Type"), info)
 			if err != nil {
 				return newAPIErrorFromParamOverride(err)
 			}
 			c.Request.Header.Set("Content-Type", contentType)
 			requestBody = overriddenBody
+		} else if hasPrefix {
+			contentType := c.Request.Header.Get("Content-Type")
+			if strings.Contains(strings.ToLower(contentType), "multipart/form-data") {
+				body, err := storage.Bytes()
+				if err != nil {
+					return types.NewErrorWithStatusCode(err, types.ErrorCodeReadRequestBodyFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+				}
+				rebuiltBody, _, err := rewriteImageEditMultipartModel(body, contentType, info, targetModel)
+				if err != nil {
+					return types.NewErrorWithStatusCode(err, types.ErrorCodeConvertRequestFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+				}
+				requestBody = rebuiltBody
+			} else {
+				requestBody, _, err = helper.PreparePassThroughJSONBody(c, info, storage)
+				if err != nil {
+					return types.NewErrorWithStatusCode(err, types.ErrorCodeReadRequestBodyFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+				}
+			}
 		} else {
 			requestBody = common.ReaderOnly(storage)
 		}

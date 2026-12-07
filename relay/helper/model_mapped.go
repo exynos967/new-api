@@ -1,8 +1,10 @@
 package helper
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	basecommon "github.com/QuantumNous/new-api/common"
@@ -12,6 +14,8 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 func ModelMappedHelper(c *gin.Context, info *common.RelayInfo, request dto.Request) error {
@@ -111,4 +115,55 @@ func ModelMappedHelper(c *gin.Context, info *common.RelayInfo, request dto.Reque
 		request.SetModelName(info.UpstreamModelName)
 	}
 	return nil
+}
+
+// ResolvePassThroughPrefixTargetModel returns the stripped/mapped upstream model name when
+// the selected channel configures a non-empty model_prefix. Returns ("", false) with zero
+// allocations for unprefixed channels so existing pass-through behavior remains untouched.
+func ResolvePassThroughPrefixTargetModel(c *gin.Context, info *common.RelayInfo) (string, bool) {
+	if c == nil || info == nil {
+		return "", false
+	}
+	modelPrefix := strings.TrimSpace(c.GetString(string(constant.ContextKeyChannelModelPrefix)))
+	if modelPrefix == "" || !info.IsModelMapped || info.UpstreamModelName == "" {
+		return "", false
+	}
+	return info.UpstreamModelName, true
+}
+
+// RewritePassThroughJSONModelPrefix rewrites only the top-level JSON "model" string field
+// when a channel model_prefix is active, preserving every other field byte-for-byte and
+// returning a new slice so cached BodyStorage remains untouched for multi-channel retries.
+func RewritePassThroughJSONModelPrefix(c *gin.Context, info *common.RelayInfo, raw []byte) ([]byte, bool) {
+	targetModel, ok := ResolvePassThroughPrefixTargetModel(c, info)
+	if !ok || len(raw) == 0 {
+		return raw, false
+	}
+	cur := gjson.GetBytes(raw, "model")
+	if cur.Type != gjson.String || cur.Str == "" || cur.Str == targetModel {
+		return raw, false
+	}
+	rewritten, err := sjson.SetBytes(raw, "model", targetModel)
+	if err != nil {
+		return raw, false
+	}
+	return rewritten, true
+}
+
+// PreparePassThroughJSONBody prepares the upstream reader and raw byte snapshot for JSON
+// pass-through handlers. Unprefixed channels keep the zero-copy ReaderOnly fast path.
+func PreparePassThroughJSONBody(c *gin.Context, info *common.RelayInfo, storage basecommon.BodyStorage) (io.Reader, []byte, error) {
+	if _, hasPrefix := ResolvePassThroughPrefixTargetModel(c, info); !hasPrefix {
+		info.MarkModelMappingBypassed()
+		upstreamBytes, _ := storage.Bytes()
+		return basecommon.ReaderOnly(storage), upstreamBytes, nil
+	}
+	rawBytes, err := storage.Bytes()
+	if err != nil {
+		return nil, nil, err
+	}
+	if rewritten, ok := RewritePassThroughJSONModelPrefix(c, info, rawBytes); ok {
+		return bytes.NewReader(rewritten), rewritten, nil
+	}
+	return basecommon.ReaderOnly(storage), rawBytes, nil
 }

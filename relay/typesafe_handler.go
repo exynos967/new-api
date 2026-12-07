@@ -45,12 +45,20 @@ func NamedDecisionsHelper(c *gin.Context, info *relaycommon.RelayInfo) *types.Ne
 	var body []byte
 	var err error
 	if relaycommon.NamedDecisionsPassThrough(info) {
-		info.MarkModelMappingBypassed()
 		storage, storageErr := common.GetBodyStorage(c)
 		if storageErr != nil {
 			return types.NewError(storageErr, types.ErrorCodeReadRequestBodyFailed, types.ErrOptionWithSkipRetry())
 		}
 		body, err = storage.Bytes()
+		if err == nil {
+			if rewritten, ok := helper.RewritePassThroughJSONModelPrefix(c, info, body); ok {
+				body = rewritten
+			} else if _, hasPrefix := helper.ResolvePassThroughPrefixTargetModel(c, info); !hasPrefix {
+				info.MarkModelMappingBypassed()
+			}
+		} else {
+			info.MarkModelMappingBypassed()
+		}
 	} else {
 		body, err = common.Marshal(request)
 	}
